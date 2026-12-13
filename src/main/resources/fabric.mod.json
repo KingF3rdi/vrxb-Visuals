@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "itemtweaks",
+	"version": "${version}",
+	"name": "vrxb Visuals",
+	"description": "A client-side visual client for crystal PvP: glass HUD widgets (FPS, ping and TPS, clock and session, totems, armor), a now-playing card with synced lyrics, custom nametags with totem pops, a target box, cosmetics, and a time changer. Also keeps the Item Tweaks features: no pull-out, highlights, drop protection, and leave confirm.",
+	"authors": [
+		"vrxb Visuals"
+	],
+	"license": "MIT",
+	"icon": "assets/itemtweaks/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"main": [
+			"dev.itemtweaks.ItemTweaks"
+		],
+		"client": [
+			"dev.itemtweaks.client.ItemTweaksClient"
+		],
+		"modmenu": [
+			"dev.itemtweaks.compat.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"itemtweaks.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"recommends": {
+		"modmenu": "*"
+	}
+}

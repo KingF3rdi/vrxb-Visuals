@@ -1,0 +1,11 @@
+{
+	"providers": [
+		{
+			"type": "ttf",
+			"file": "itemtweaks:poppins_semibold.ttf",
+			"size": 9.0,
+			"oversample": 3.0,
+			"shift": [0.0, 1.0]
+		}
+	]
+}

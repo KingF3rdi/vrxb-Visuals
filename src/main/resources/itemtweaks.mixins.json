@@ -1,0 +1,25 @@
+{
+	"required": true,
+	"package": "dev.itemtweaks.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"ItemInHandRendererMixin",
+		"LocalPlayerMixin",
+		"MultiPlayerGameModeMixin",
+		"PauseScreenMixin",
+		"GuiGraphicsMixin",
+		"ItemModelResolverMixin",
+		"GameRendererMixin",
+		"LevelRendererMixin",
+		"AvatarRendererMixin",
+		"ClientPacketListenerMixin",
+		"LevelMixin",
+		"EntityRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
