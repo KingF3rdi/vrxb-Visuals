@@ -116,18 +116,12 @@ public final class Ui {
 		physicalRound(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
 	}
 
-	/** A rounded rectangle with a soft drop shadow, like a floating glass chip. */
+	/** A floating liquid-glass chip: soft shadow, see-through tinted body, bright rim and gloss (see Glass). */
 	public static void chip(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
 		int s = scale();
-		int alpha = (argb >>> 24);
-		int[] layers = {0x0E, 0x16, 0x22};
-		for (int i = 0; i < layers.length; i++) {
-			int grow = (layers.length - i) * Math.max(1, s / 2 + 1);
-			int shadow = Math.round(layers[i] * alpha / 255.0F) << 24;
-			physicalRound(graphics, x * s - grow, y * s - grow + s, width * s + grow * 2, height * s + grow * 2, radius * s + grow, shadow, s);
-		}
-		physicalRound(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
-		physicalRound(graphics, x * s + s, y * s, width * s - 2 * s, Math.max(1, s / 2), 0.0F, withAlpha(0xFFFFFF, Math.round(0x16 * alpha / 255.0F)), s);
+		begin(graphics, s);
+		Glass.body(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
+		graphics.pose().popMatrix();
 	}
 
 	public static void outlineRound(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
@@ -246,38 +240,11 @@ public final class Ui {
 		if (pw <= 0 || ph <= 0 || (argb >>> 24) == 0) {
 			return;
 		}
-		float r = Math.max(0.0F, Math.min(radius, Math.min(pw, ph) / 2.0F));
-		int alpha = argb >>> 24;
-		int rgb = argb & 0xFFFFFF;
 		begin(graphics, s);
-		int row = 0;
-		while (row < ph) {
-			float inset = insetAt(row, ph, r);
-			if (inset <= 0.0F) {
-				int end = row;
-				while (end < ph && insetAt(end, ph, r) <= 0.0F) {
-					end++;
-				}
-				graphics.fill(px, py + row, px + pw, py + end, argb);
-				row = end;
-				continue;
-			}
-			float left = px + inset;
-			float right = px + pw - inset;
-			int solidLeft = (int) Math.ceil(left);
-			int solidRight = (int) Math.floor(right);
-			if (solidRight > solidLeft) {
-				graphics.fill(solidLeft, py + row, solidRight, py + row + 1, argb);
-			}
-			float leftCover = solidLeft - left;
-			if (leftCover > 0.02F && solidLeft - 1 >= px) {
-				graphics.fill(solidLeft - 1, py + row, solidLeft, py + row + 1, withAlpha(rgb, Math.round(alpha * leftCover)));
-			}
-			float rightCover = right - solidRight;
-			if (rightCover > 0.02F && solidRight < px + pw) {
-				graphics.fill(solidRight, py + row, solidRight + 1, py + row + 1, withAlpha(rgb, Math.round(alpha * rightCover)));
-			}
-			row++;
+		if (radius < 0.5F) {
+			graphics.fill(px, py, px + pw, py + ph, argb);
+		} else {
+			Glass.fill(graphics, px, py, pw, ph, radius, argb);
 		}
 		graphics.pose().popMatrix();
 	}

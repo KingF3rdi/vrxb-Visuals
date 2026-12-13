@@ -1,0 +1,108 @@
+package dev.itemtweaks.client;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+import dev.itemtweaks.config.ClientConfig;
+import dev.itemtweaks.screen.HudMenuScreen;
+
+/**
+ * Dev-only check of the visuals, never active for players: with -Dvrxb.shot=1 the client creates a throwaway
+ * world, puts an outlined zombie in front of you, and saves screenshots (HUD, cosmetics, menu) to
+ * run/screenshots before quitting.
+ */
+public final class DevShot {
+	private record Step(String name, Runnable setup, int delay) {
+	}
+
+	private static final List<Step> STEPS = new ArrayList<>();
+	private static int ticks;
+	private static boolean started;
+	private static int ready;
+	private static int index = -1;
+	private static int wait;
+
+	private DevShot() {
+	}
+
+	public static void register() {
+		if (System.getProperty("vrxb.shot") == null) {
+			return;
+		}
+		STEPS.add(new Step("vrxb_hud", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			ClientConfig c = ClientConfig.get();
+			c.outlines = true;
+			c.mobsToo = true;
+			c.hat = true;
+			c.wings = true;
+			c.halo = true;
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.setYRot(0.0F);
+			mc.player.setXRot(8.0F);
+			mc.player.connection.sendCommand("time set 13000");
+			mc.player.connection.sendCommand("fill ~-3 ~ ~1 ~3 ~4 ~9 air");
+			mc.player.connection.sendCommand("summon zombie ~ ~ ~5 {NoAI:1b,PersistenceRequired:1b}");
+		}, 80));
+		STEPS.add(new Step("vrxb_cosmetics", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT), 40));
+		STEPS.add(new Step("vrxb_menu", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.setScreen(new HudMenuScreen(null));
+		}, 40));
+		ClientTickEvents.END_CLIENT_TICK.register(DevShot::tick);
+	}
+
+	private static void tick(Minecraft mc) {
+		ticks++;
+		if (ticks % 100 == 0) {
+			System.out.println("[vrxb-shot] tick " + ticks + " screen=" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName())
+					+ " player=" + (mc.player != null) + " step=" + index);
+		}
+		if (!started) {
+			// a fresh game folder opens the accessibility setup first; go straight to the title screen
+			if (ticks == 80 && mc.level == null && !(mc.screen instanceof TitleScreen)) {
+				mc.setScreen(new TitleScreen());
+			}
+			if (ticks > 100 && mc.screen instanceof TitleScreen) {
+				started = true;
+				String name = "VrxbDev" + (System.currentTimeMillis() % 100000);
+				LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.EASY, true,
+						new GameRules(FeatureFlags.DEFAULT_FLAGS), WorldDataConfiguration.DEFAULT);
+				mc.createWorldOpenFlows().createFreshLevel(name, settings, WorldOptions.DEMO_OPTIONS, WorldPresets::createNormalWorldDimensions, new TitleScreen());
+			}
+			return;
+		}
+		if (mc.player == null || mc.level == null || ready++ < 200) {
+			return;
+		}
+		if (wait-- > 0) {
+			return;
+		}
+		if (index >= 0) {
+			Screenshot.grab(mc.gameDirectory, STEPS.get(index).name() + ".png", mc.getMainRenderTarget(), 1, message -> {
+			});
+		}
+		index++;
+		if (index >= STEPS.size()) {
+			mc.stop();
+			return;
+		}
+		STEPS.get(index).setup().run();
+		wait = STEPS.get(index).delay();
+	}
+}

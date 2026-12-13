@@ -22,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 import dev.itemtweaks.client.ui.Ui;
+import dev.itemtweaks.config.ArmorHudOptions;
 import dev.itemtweaks.config.ClientConfig;
 import dev.itemtweaks.config.ModConfig;
 import dev.itemtweaks.hud.HudEditorScreen;
@@ -75,7 +76,13 @@ public final class HudMenuScreen extends Screen {
 			module("Clock", "Local time and how long you have been on.", () -> c.clock, v -> c.clock = v,
 				toggle("24-hour time", () -> c.clock24h, v -> c.clock24h = v)),
 			module("Totems", "Totems left in your whole inventory.", () -> c.totems, v -> c.totems = v),
-			module("Armor", "Worn armor with durability. Style it under Items.", ModConfig::armorHud, ModConfig::setArmorHud),
+			module("Armor", "Worn armor with durability.", ModConfig::armorHud, ModConfig::setArmorHud,
+				toggle("Hotbar layout", () -> ModConfig.armorLayout() == ArmorHudOptions.Layout.HOTBAR,
+					v -> ModConfig.setArmorLayout(v ? ArmorHudOptions.Layout.HOTBAR : ArmorHudOptions.Layout.LIST)),
+				slider("Durability", () -> ModConfig.armorReadout().ordinal() / (double) (ArmorHudOptions.Readout.values().length - 1),
+					v -> ModConfig.setArmorReadout(ArmorHudOptions.Readout.values()[(int) Math.round(v * (ArmorHudOptions.Readout.values().length - 1))]),
+					v -> Component.literal(ArmorHudOptions.Readout.values()[(int) Math.round(v * (ArmorHudOptions.Readout.values().length - 1))].name().toLowerCase(java.util.Locale.ROOT))),
+				toggle("Text background", ModConfig::armorTextBackground, ModConfig::setArmorTextBackground)),
 			module("Animations", "Slides, fades, and pulses on the HUD and the target box.", () -> c.animations, v -> c.animations = v),
 			action("Edit layout", "Drag every widget where you want it.", () -> this.minecraft.setScreen(new HudEditorScreen(this)))
 		)));
@@ -117,6 +124,15 @@ public final class HudMenuScreen extends Screen {
 			module("Halo", "A floating ring above your head.", () -> c.halo, v -> c.halo = v,
 				colors(() -> c.haloColor, v -> c.haloColor = v)),
 			module("Trail", "Sparkles behind you while you move.", () -> c.trail, v -> c.trail = v)
+		)));
+		this.panels.add(new Panel("items", "Items", List.of(
+			action("No pull-out", "Choose items that skip the raise animation.",
+				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.PULL_OUT))),
+			action("Highlighter", "Choose items that get a colored marker in inventories and on the ground.",
+				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.HIGHLIGHT))),
+			action("Drop protection", "Choose items that cannot be dropped.",
+				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.DROP))),
+			module("Leave confirm", "Asks before you disconnect or save and quit.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm)
 		)));
 		this.panels.add(new Panel("world", "World", List.of(
 			module("Time changer", "Your own time of day. The server is not changed.", () -> c.timeChanger, v -> c.timeChanger = v,
@@ -348,7 +364,6 @@ public final class HudMenuScreen extends Screen {
 	private List<DockButton> dockButtons() {
 		List<DockButton> buttons = new ArrayList<>();
 		buttons.add(new DockButton("Edit HUD", () -> this.minecraft.setScreen(new HudEditorScreen(this))));
-		buttons.add(new DockButton("Items", () -> this.minecraft.setScreen(new ItemTweaksScreen(this))));
 		buttons.add(new DockButton("Classic menu", () -> this.minecraft.setScreen(new ClientScreen(this))));
 		buttons.add(new DockButton("Reset panels", this::resetPanels));
 		Component brand = Ui.bold("vrxb");

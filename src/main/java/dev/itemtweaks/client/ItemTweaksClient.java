@@ -62,6 +62,7 @@ public final class ItemTweaksClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ModConfig.load();
 		ClientConfig.load();
+		DevShot.register();
 		KeyBindingHelper.registerKeyBinding(OPEN);
 		KeyBindingHelper.registerKeyBinding(PLAY_PAUSE);
 		KeyBindingHelper.registerKeyBinding(NEXT);

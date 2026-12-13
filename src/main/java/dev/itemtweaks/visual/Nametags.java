@@ -46,13 +46,25 @@ public final class Nametags {
 			return false;
 		}
 		Entity entity = minecraft.level.getEntity(state.id);
-		if (!(entity instanceof Player)) {
+		if (!(entity instanceof Player player) || isBot(minecraft, player)) {
 			return false;
 		}
 		Vec3 attachment = state.nameTagAttachment != null ? state.nameTagAttachment : new Vec3(0.0, state.boundingBoxHeight + 0.5, 0.0);
 		Vec3 position = new Vec3(state.x, state.y, state.z).add(attachment).add(0.0, 0.25, 0.0);
 		frame.add(new Entry(state.id, position, state.distanceToCameraSq, state.isDiscrete, state.scoreText));
 		return true;
+	}
+
+	/**
+	 * Server NPCs (Citizens and the like) are player entities too. Real players are listed in the tab list; NPCs
+	 * usually are not, or carry a version-2 UUID. A bot keeps the vanilla nametag.
+	 */
+	private static boolean isBot(Minecraft minecraft, Player player) {
+		if (player == minecraft.player) {
+			return false;
+		}
+		return player.getUUID().version() == 2 || minecraft.getConnection() == null
+				|| minecraft.getConnection().getPlayerInfo(player.getUUID()) == null;
 	}
 
 	public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
@@ -77,8 +89,8 @@ public final class Nametags {
 			if (screen == null) {
 				continue;
 			}
-			float distance = (float) Math.sqrt(entry.distanceSq);
-			float scale = Mth.clamp(1.0F - (distance - 6.0F) / 70.0F, 0.6F, 1.0F);
+			// perspective like a real nametag: full size up to 6 blocks, then shrinking with depth (screen[2])
+			float scale = Mth.clamp(6.0F / Math.max(screen[2], 0.1F), 0.3F, 1.0F);
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(screen[0], screen[1]);
 			graphics.pose().scale(scale, scale);
