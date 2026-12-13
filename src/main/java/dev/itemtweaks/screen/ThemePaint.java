@@ -3,6 +3,7 @@ package dev.itemtweaks.screen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
 
+import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ModConfig;
 import dev.itemtweaks.config.Theme;
 
@@ -93,18 +94,8 @@ public final class ThemePaint {
 	}
 
 	public static void fill(GuiGraphics graphics, int x, int y, int width, int height, int radius, int color) {
-		if (width <= 0 || height <= 0 || (color >>> 24) == 0) {
-			return;
-		}
-		radius = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
-		for (int row = 0; row < height; row++) {
-			int edge = Math.min(row, height - 1 - row);
-			int inset = edge < radius ? inset(radius, edge) : 0;
-			if (inset * 2 >= width) {
-				continue;
-			}
-			graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, color);
-		}
+		// one textured element instead of a fill per row (see Glass)
+		Ui.round(graphics, x, y, width, height, radius, color);
 	}
 
 	private static void plate(GuiGraphics graphics, int x, int y, int width, int height, int radius, int fill, int edge) {
@@ -115,39 +106,15 @@ public final class ThemePaint {
 	}
 
 	private static void fillVertical(GuiGraphics graphics, int x, int y, int width, int height, int radius, int top, int bottom, float opacity) {
-		if (width <= 0 || height <= 0) {
-			return;
-		}
-		radius = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
-		for (int row = 0; row < height; row++) {
-			float amount = height <= 1 ? 0.0F : row / (float) (height - 1);
-			int edge = Math.min(row, height - 1 - row);
-			int inset = edge < radius ? inset(radius, edge) : 0;
-			if (inset * 2 >= width) {
-				continue;
-			}
-			graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, lerp(top, bottom, opacity, amount));
-		}
+		Ui.roundGradient(graphics, x, y, width, height, radius, lerp(top, bottom, opacity, 0.0F), lerp(top, bottom, opacity, 1.0F));
 	}
 
 	private static void sheen(GuiGraphics graphics, int x, int y, int width, int height, int radius, int peakAlpha) {
 		if (width <= 0 || height <= 0 || peakAlpha <= 0) {
 			return;
 		}
-		int band = Math.max(1, Math.min(height, Math.max(6, height / 3)));
-		radius = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
-		for (int row = 0; row < band; row++) {
-			int alpha = Math.round(peakAlpha * (1.0F - row / (float) band));
-			if (alpha <= 0) {
-				continue;
-			}
-			int edge = Math.min(row, height - 1 - row);
-			int inset = edge < radius ? inset(radius, edge) : 0;
-			if (inset * 2 >= width) {
-				continue;
-			}
-			graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, (alpha << 24) | 0xFFFFFF);
-		}
+		// light fading out downward over the whole panel, as one element
+		Ui.roundGradient(graphics, x, y, width, height, radius, (Math.round(peakAlpha * 0.8F) << 24) | 0xFFFFFF, 0x00FFFFFF);
 	}
 
 	private static void shadow(GuiGraphics graphics, int x, int y, int width, int height, int radius) {
@@ -156,15 +123,6 @@ public final class ThemePaint {
 			int grow = layer;
 			fill(graphics, x - grow, y - grow + 2, width + grow * 2, height + grow * 2, radius + grow, alpha[layer - 1] << 24);
 		}
-	}
-
-	private static int inset(int radius, int rowFromEdge) {
-		double dy = (rowFromEdge + 0.5) - radius;
-		double inside = radius * (double) radius - dy * dy;
-		if (inside <= 0.0) {
-			return radius;
-		}
-		return (int) Math.floor(radius - Math.sqrt(inside));
 	}
 
 	private static int lerp(int from, int to, float opacity, float amount) {

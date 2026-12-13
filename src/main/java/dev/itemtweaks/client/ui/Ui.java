@@ -9,6 +9,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 
 import dev.itemtweaks.ItemTweaks;
+import dev.itemtweaks.config.ClientConfig;
 
 /**
  * Draws in physical pixels so rounded edges stay smooth at every GUI scale.
@@ -37,8 +38,18 @@ public final class Ui {
 	private Ui() {
 	}
 
+	/**
+	 * vrxb's own UI size: everything vrxb draws is scaled by this inside the GUI, so it looks like Minecraft GUI
+	 * scale 3 (times the UI size setting) at every GUI scale.
+	 */
+	public static float zoom() {
+		int gui = Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+		return 3.0F * Mth.clamp(ClientConfig.get().uiScale, 0.5F, 2.0F) / gui;
+	}
+
+	/** Physical pixels per vrxb UI unit, rounded: picks the crisp font size and the pixel grid for shapes. */
 	public static int scale() {
-		return Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+		return Mth.clamp(Math.round(3.0F * Mth.clamp(ClientConfig.get().uiScale, 0.5F, 2.0F)), 1, 4);
 	}
 
 	public static MutableComponent bold(String text) {
@@ -114,6 +125,14 @@ public final class Ui {
 		}
 		int s = scale();
 		physicalRound(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
+	}
+
+	/** A rounded rectangle in GUI units fading from top to bottom, as one element. */
+	public static void roundGradient(GuiGraphics graphics, int x, int y, int width, int height, float radius, int top, int bottom) {
+		int s = scale();
+		begin(graphics, s);
+		Glass.fillGradient(graphics, x * s, y * s, width * s, height * s, radius * s, top, bottom);
+		graphics.pose().popMatrix();
 	}
 
 	/** A floating liquid-glass chip: soft shadow, see-through tinted body, bright rim and gloss (see Glass). */
@@ -250,44 +269,8 @@ public final class Ui {
 	}
 
 	private static void physicalRoundRing(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int thickness, int argb, int s) {
-		float r = Math.max(0.0F, Math.min(radius, Math.min(pw, ph) / 2.0F));
-		float inner = Math.max(0.0F, r - thickness);
 		begin(graphics, s);
-		for (int row = 0; row < ph; row++) {
-			float outerInset = insetAt(row, ph, r);
-			int left = px + Math.round(outerInset);
-			int right = px + pw - Math.round(outerInset);
-			if (row < thickness || row >= ph - thickness) {
-				graphics.fill(left, py + row, right, py + row + 1, argb);
-				continue;
-			}
-			float innerInset = insetAt(row - thickness, ph - thickness * 2, inner);
-			int innerLeft = px + thickness + Math.round(innerInset);
-			int innerRight = px + pw - thickness - Math.round(innerInset);
-			if (innerRight <= innerLeft) {
-				graphics.fill(left, py + row, right, py + row + 1, argb);
-				continue;
-			}
-			graphics.fill(left, py + row, innerLeft, py + row + 1, argb);
-			graphics.fill(innerRight, py + row, right, py + row + 1, argb);
-		}
+		Glass.ring(graphics, px, py, pw, ph, radius, thickness, argb);
 		graphics.pose().popMatrix();
-	}
-
-	private static float insetAt(int row, int height, float radius) {
-		if (radius <= 0.0F) {
-			return 0.0F;
-		}
-		float center = row + 0.5F;
-		float d;
-		if (center < radius) {
-			d = radius - center;
-		} else if (center > height - radius) {
-			d = center - (height - radius);
-		} else {
-			return 0.0F;
-		}
-		float inside = radius * radius - d * d;
-		return inside <= 0.0F ? radius : radius - (float) Math.sqrt(inside);
 	}
 }

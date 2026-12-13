@@ -31,7 +31,19 @@ public final class FloatingLyrics {
 	private FloatingLyrics() {
 	}
 
+	/** Draws in vrxb's own UI size (Ui.zoom), so it looks the same at every GUI scale. */
 	public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
+		float zoom = dev.itemtweaks.client.ui.Ui.zoom();
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(zoom, zoom);
+		try {
+			renderZoomed(graphics, deltaTracker, Math.round(graphics.guiWidth() / zoom), Math.round(graphics.guiHeight() / zoom));
+		} finally {
+			graphics.pose().popMatrix();
+		}
+	}
+
+	private static void renderZoomed(GuiGraphics graphics, DeltaTracker deltaTracker, int zoomW, int zoomH) {
 		Minecraft minecraft = Minecraft.getInstance();
 		ClientConfig config = ClientConfig.get();
 		long now = System.currentTimeMillis();
@@ -60,8 +72,8 @@ public final class FloatingLyrics {
 		}
 
 		Font font = minecraft.font;
-		int w = graphics.guiWidth();
-		int h = graphics.guiHeight();
+		int w = zoomW;
+		int h = zoomH;
 		int done = Widgets.accent();
 		Iterator<Floating> iterator = lines.iterator();
 		while (iterator.hasNext()) {

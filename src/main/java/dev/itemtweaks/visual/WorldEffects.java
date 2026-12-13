@@ -27,6 +27,7 @@ public final class WorldEffects {
 
 	public static void register() {
 		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WorldEffects::renderTarget);
+		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(KillFx::render);
 	}
 
 	private static void renderTarget(WorldRenderContext context) {

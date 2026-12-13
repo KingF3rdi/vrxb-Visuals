@@ -12,12 +12,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 import dev.itemtweaks.client.ui.Ui;
+import dev.itemtweaks.screen.ZoomScreen;
 import dev.itemtweaks.config.ClientConfig;
 import dev.itemtweaks.config.ModConfig;
 import dev.itemtweaks.screen.ThemedButton;
 
 /** Drag every HUD widget into place. Widgets snap to the screen center lines. */
-public final class HudEditorScreen extends Screen {
+public final class HudEditorScreen extends ZoomScreen {
 	private static final int SNAP = 4;
 
 	private final Screen parent;
@@ -36,6 +37,7 @@ public final class HudEditorScreen extends Screen {
 
 	@Override
 	protected void init() {
+		this.applyZoom();
 		int barW = Math.min(282, this.width - 16);
 		int x = (this.width - barW) / 2;
 		int y = this.height - 30;
@@ -47,12 +49,12 @@ public final class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderBackgroundZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.fill(0, 0, this.width, this.height, 0x78080A10);
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		int accent = Widgets.accent();
 		if (this.dragging != null && this.snapX) {
 			graphics.fill(this.width / 2, 0, this.width / 2 + 1, this.height, Ui.withAlpha(accent, 0x90));
@@ -90,8 +92,8 @@ public final class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-		if (super.mouseClicked(event, doubled)) {
+	protected boolean clicked(MouseButtonEvent event, boolean doubled) {
+		if (super.clicked(event, doubled)) {
 			return true;
 		}
 		if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
@@ -111,9 +113,9 @@ public final class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+	protected boolean dragged(MouseButtonEvent event, double deltaX, double deltaY) {
 		if (this.dragging == null) {
-			return super.mouseDragged(event, deltaX, deltaY);
+			return super.dragged(event, deltaX, deltaY);
 		}
 		int w = this.dragging.width(true);
 		int h = this.dragging.height(true);
@@ -133,7 +135,7 @@ public final class HudEditorScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseReleased(MouseButtonEvent event) {
+	protected boolean released(MouseButtonEvent event) {
 		if (this.dragging != null) {
 			this.dragging.place(this.dragX, this.dragY, this.width, this.height, true);
 			this.dragging = null;
@@ -141,7 +143,7 @@ public final class HudEditorScreen extends Screen {
 			this.snapY = false;
 			return true;
 		}
-		return super.mouseReleased(event);
+		return super.released(event);
 	}
 
 	@Override

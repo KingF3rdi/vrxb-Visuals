@@ -77,18 +77,22 @@ public final class CombatFx {
 			return;
 		}
 		ClientConfig config = ClientConfig.get();
+		float zoom = Ui.zoom();
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(zoom, zoom);
 		if (config.damageNumbers) {
 			renderNumbers(graphics);
 		}
 		if (config.hitMarker && minecraft.options.getCameraType().isFirstPerson()) {
 			renderMarker(graphics, config);
 		}
+		graphics.pose().popMatrix();
 	}
 
 	private static void renderNumbers(GuiGraphics graphics) {
 		long now = System.currentTimeMillis();
-		int width = graphics.guiWidth();
-		int height = graphics.guiHeight();
+		int width = Math.round(graphics.guiWidth() / Ui.zoom());
+		int height = Math.round(graphics.guiHeight() / Ui.zoom());
 		Iterator<Popup> iterator = popups.iterator();
 		while (iterator.hasNext()) {
 			Popup popup = iterator.next();
@@ -126,8 +130,8 @@ public final class CombatFx {
 		float out = 1.0F - (1.0F - t) * (1.0F - t);
 		float alpha = 1.0F - t * t;
 		int color = Ui.fade(0xFF000000 | config.targetColor, alpha);
-		float cx = graphics.guiWidth() / 2.0F;
-		float cy = graphics.guiHeight() / 2.0F;
+		float cx = graphics.guiWidth() / Ui.zoom() / 2.0F;
+		float cy = graphics.guiHeight() / Ui.zoom() / 2.0F;
 		float gap = 3.0F + out * 3.0F;
 		for (int i = 0; i < 4; i++) {
 			graphics.pose().pushMatrix();

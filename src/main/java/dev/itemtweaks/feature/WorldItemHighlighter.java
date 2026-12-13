@@ -53,12 +53,20 @@ public final class WorldItemHighlighter {
 				double z = Mth.lerp(partial, entity.zOld, entity.getZ());
 				float bob = Mth.sin((entity.tickCount + partial) / 10.0F + entity.bobOffs) * 0.1F + 0.1F;
 				AABB box = new AABB(x - 0.25, y + bob, z - 0.25, x + 0.25, y + bob + 0.4, z + 0.25);
-				if (style.glow()) {
-					Gizmos.cuboid(box.inflate(0.28), GizmoStyle.fill(style.argb(0.12F))).setAlwaysOnTop();
-					Gizmos.cuboid(box.inflate(0.14), GizmoStyle.fill(style.argb(0.22F))).setAlwaysOnTop();
-					Gizmos.cuboid(box, GizmoStyle.stroke(style.argb(0.85F), 2.0F)).setAlwaysOnTop();
-				} else {
-					Gizmos.cuboid(box, GizmoStyle.strokeAndFill(style.edgeArgb(), 2.0F, style.argb())).setAlwaysOnTop();
+				// depth-tested like everything else in vrxb: a marker never shows through walls
+				switch (style.shape()) {
+					case GLOW -> {
+						Gizmos.cuboid(box.inflate(0.28), GizmoStyle.fill(style.argb(0.12F)));
+						Gizmos.cuboid(box.inflate(0.14), GizmoStyle.fill(style.argb(0.22F)));
+						Gizmos.cuboid(box, GizmoStyle.stroke(style.argb(0.85F), 2.0F));
+					}
+					case GLASS -> {
+						// a clear glass cube: light tinted body, a soft outer shell and a bright rim
+						Gizmos.cuboid(box.inflate(0.06), GizmoStyle.fill(style.argb(0.14F)));
+						int rim = dev.itemtweaks.client.ui.Ui.withAlpha(dev.itemtweaks.client.ui.Ui.mix(0xFF000000 | style.rgb(), 0xFFFFFFFF, 0.45F), 0xE6);
+						Gizmos.cuboid(box, GizmoStyle.strokeAndFill(rim, 1.5F, style.argb(0.3F)));
+					}
+					default -> Gizmos.cuboid(box, GizmoStyle.strokeAndFill(style.edgeArgb(), 2.0F, style.argb()));
 				}
 			}
 		} catch (Throwable throwable) {

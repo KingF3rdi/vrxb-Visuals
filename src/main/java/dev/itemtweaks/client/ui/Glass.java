@@ -16,7 +16,10 @@ import com.mojang.blaze3d.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import org.joml.Matrix3x2f;
 import net.minecraft.resources.Identifier;
 
 import dev.itemtweaks.ItemTweaks;
@@ -48,10 +51,31 @@ public final class Glass {
 		if (pw <= 0 || ph <= 0 || (argb >>> 24) == 0) {
 			return;
 		}
+		nine(graphics, fillTexture(), px, py, pw, ph, corner(radius, pw, ph), T, R, argb);
+	}
+
+	/** A rounded rect fading from top to bottom, in physical pixels. */
+	public static void fillGradient(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int top, int bottom) {
+		if (pw <= 0 || ph <= 0 || ((top | bottom) >>> 24) == 0) {
+			return;
+		}
+		nine(graphics, fillTexture(), px, py, pw, ph, corner(radius, pw, ph), T, R, top, bottom);
+	}
+
+	/** A rounded-rect outline with an exact line thickness, as one GUI element (see RingState). */
+	public static void ring(GuiGraphics graphics, float px, float py, float pw, float ph, float radius, float thickness, int argb) {
+		if (pw <= 0 || ph <= 0 || (argb >>> 24) == 0) {
+			return;
+		}
+		graphics.guiRenderState.submitGuiElement(RingState.of(new Matrix3x2f(graphics.pose()), px, py, pw, ph, radius, thickness, argb,
+				graphics.scissorStack.peek()));
+	}
+
+	private static Identifier fillTexture() {
 		if (fill == null) {
 			fill = make("fill", T, g -> g.fill(new RoundRectangle2D.Float(0, 0, T, T, R * 2, R * 2)));
 		}
-		nine(graphics, fill, px, py, pw, ph, corner(radius, pw, ph), T, R, argb);
+		return fill;
 	}
 
 	/** Liquid-glass body: soft shadow, a see-through tinted body and the light on top. */
@@ -73,29 +97,39 @@ public final class Glass {
 		nine(graphics, light, px, py, pw, ph, r, T, R, Ui.withAlpha(0xFFFFFF, alpha));
 	}
 
+	private static Identifier glow;
+
+	/** A soft round glow: white in the middle, fading smoothly to nothing at the edge. Tinted when drawn. */
+	public static Identifier glowTexture() {
+		if (glow == null) {
+			glow = make("glow", T, g -> {
+				float[] stops = {0.0F, 0.18F, 0.45F, 0.75F, 1.0F};
+				Color[] colors = {new Color(255, 255, 255, 255), new Color(255, 255, 255, 190), new Color(255, 255, 255, 70),
+						new Color(255, 255, 255, 14), new Color(255, 255, 255, 0)};
+				g.setPaint(new java.awt.RadialGradientPaint(T / 2.0F, T / 2.0F, T / 2.0F, stops, colors));
+				g.fillRect(0, 0, T, T);
+			});
+		}
+		return glow;
+	}
+
 	private static int corner(float radius, int pw, int ph) {
 		return Math.max(1, Math.round(Math.min(radius, Math.min(pw, ph) / 2.0F)));
 	}
 
 	/** Draws a texture of size tex with corner size c as a nine-slice over the rect, corners drawn r pixels big. */
 	private static void nine(GuiGraphics graphics, Identifier id, int x, int y, int w, int h, int r, int tex, int c, int color) {
-		int[] xs = {x, x + r, x + w - r, x + w};
-		int[] ys = {y, y + r, y + h - r, y + h};
-		int[] us = {0, c, tex - c, tex};
-		for (int row = 0; row < 3; row++) {
-			int dh = ys[row + 1] - ys[row];
-			if (dh <= 0) {
-				continue;
-			}
-			for (int col = 0; col < 3; col++) {
-				int dw = xs[col + 1] - xs[col];
-				if (dw <= 0) {
-					continue;
-				}
-				graphics.blit(RenderPipelines.GUI_TEXTURED, id, xs[col], ys[row], us[col], us[row], dw, dh,
-						us[col + 1] - us[col], us[row + 1] - us[row], tex, tex, color);
-			}
-		}
+		nine(graphics, id, x, y, w, h, r, tex, c, color, color);
+	}
+
+	private static void nine(GuiGraphics graphics, Identifier id, int x, int y, int w, int h, int r, int tex, int c, int color, int colorBottom) {
+		float[] xs = {x, x + r, x + w - r, x + w};
+		float[] ys = {y, y + r, y + h - r, y + h};
+		float[] uv = {0.0F, c / (float) tex, (tex - c) / (float) tex, 1.0F};
+		AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);
+		graphics.guiRenderState.submitGuiElement(NineSliceState.of(RenderPipelines.GUI_TEXTURED,
+				TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()), new Matrix3x2f(graphics.pose()),
+				xs, ys, uv, color, colorBottom, graphics.scissorStack.peek()));
 	}
 
 	private static void paintLight(Graphics2D g) {

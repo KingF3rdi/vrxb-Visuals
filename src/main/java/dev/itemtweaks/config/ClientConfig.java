@@ -23,6 +23,10 @@ public final class ClientConfig {
 	private static ClientConfig current = new ClientConfig();
 
 	public int accent = 0x6BE4FF;
+	/** Size of the HUD and menus: 1.0 looks like Minecraft GUI scale 3, at any GUI scale (see Ui.zoom). */
+	public float uiScale = 1.0F;
+	/** How solid the menu panels are, in percent: lower lets more of the game show through. */
+	public int menuOpacity = 60;
 
 	public boolean fps = true;
 	public boolean ping = true;
@@ -51,6 +55,22 @@ public final class ClientConfig {
 	public boolean mobsToo = false;
 	public boolean hitMarker = true;
 	public boolean damageNumbers = true;
+
+	public boolean crystalGlow = true;
+	public int crystalGlowColor = 0xC77DFF;
+	public float crystalGlowSize = 1.0F;
+
+	public boolean killEffect = true;
+	public int killEffectColor = 0x6BE4FF;
+
+	public boolean shieldStatus = true;
+	public int shieldReadyColor = 0x7CF29A;
+	public int shieldBlockingColor = 0x6BE4FF;
+	public int shieldDisabledColor = 0xFF5D5D;
+	/** Held shield opacity in percent; below 100 you can see through it. */
+	public int shieldOpacity = 55;
+	public boolean shieldGlow = true;
+	public boolean shieldOwnOnly = false;
 
 	public boolean animations = true;
 

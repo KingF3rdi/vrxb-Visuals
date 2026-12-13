@@ -67,7 +67,19 @@ public final class Nametags {
 				|| minecraft.getConnection().getPlayerInfo(player.getUUID()) == null;
 	}
 
+	/** Draws in vrxb's own UI size (Ui.zoom), so it looks the same at every GUI scale. */
 	public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
+		float zoom = dev.itemtweaks.client.ui.Ui.zoom();
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(zoom, zoom);
+		try {
+			renderZoomed(graphics, deltaTracker, Math.round(graphics.guiWidth() / zoom), Math.round(graphics.guiHeight() / zoom));
+		} finally {
+			graphics.pose().popMatrix();
+		}
+	}
+
+	private static void renderZoomed(GuiGraphics graphics, DeltaTracker deltaTracker, int zoomW, int zoomH) {
 		ClientConfig config = ClientConfig.get();
 		Minecraft minecraft = Minecraft.getInstance();
 		if (!config.nametags || minecraft.level == null || minecraft.player == null || minecraft.options.hideGui) {
@@ -85,7 +97,7 @@ public final class Nametags {
 			if (!(minecraft.level.getEntity(entry.id) instanceof Player player)) {
 				continue;
 			}
-			float[] screen = Projection.toGui(entry.position, graphics.guiWidth(), graphics.guiHeight());
+			float[] screen = Projection.toGui(entry.position, zoomW, zoomH);
 			if (screen == null) {
 				continue;
 			}

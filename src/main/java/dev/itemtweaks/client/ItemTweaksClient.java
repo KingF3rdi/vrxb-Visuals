@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.InteractionResult;
 
 import dev.itemtweaks.ItemTweaks;
+import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ClientConfig;
 import dev.itemtweaks.config.ModConfig;
 import dev.itemtweaks.feature.ArmorHud;
@@ -77,7 +78,8 @@ public final class ItemTweaksClient implements ClientModInitializer {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof ChatScreen) {
 				ScreenMouseEvents.allowMouseClick(screen).register((current, event) ->
-					!(event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && Widgets.clickMusic(event.x(), event.y(), current.width, current.height)));
+					!(event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && Widgets.clickMusic(event.x() / Ui.zoom(), event.y() / Ui.zoom(),
+						Math.round(client.getWindow().getGuiScaledWidth() / Ui.zoom()), Math.round(client.getWindow().getGuiScaledHeight() / Ui.zoom()))));
 				ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, tickDelta) -> HudRenderer.musicOverChat(graphics, mouseX, mouseY));
 			}
 		});
@@ -106,6 +108,7 @@ public final class ItemTweaksClient implements ClientModInitializer {
 			Music.tick();
 			WorldEffects.tick(client);
 			CombatFx.tick(client);
+			dev.itemtweaks.visual.KillFx.tick(client);
 			while (PLAY_PAUSE.consumeClick()) {
 				MediaControl.send(MediaControl.Action.PLAY_PAUSE);
 			}

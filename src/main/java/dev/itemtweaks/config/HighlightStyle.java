@@ -6,7 +6,7 @@ public final class HighlightStyle {
 
 	private int rgb;
 	private float opacity;
-	private Shape shape = Shape.SOLID;
+	private Shape shape = Shape.GLASS;
 
 	public HighlightStyle(int rgb, float opacity) {
 		this.rgb = rgb & 0xFFFFFF;
@@ -95,11 +95,15 @@ public final class HighlightStyle {
 
 	public enum Shape {
 		SOLID,
-		GLOW;
+		GLOW,
+		GLASS;
 
 		public static Shape from(String raw) {
 			if (raw != null && raw.equalsIgnoreCase("glow")) {
 				return GLOW;
+			}
+			if (raw != null && raw.equalsIgnoreCase("glass")) {
+				return GLASS;
 			}
 			return SOLID;
 		}

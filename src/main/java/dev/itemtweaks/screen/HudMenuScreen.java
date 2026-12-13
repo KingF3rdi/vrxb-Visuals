@@ -24,6 +24,7 @@ import net.minecraft.util.Mth;
 import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ArmorHudOptions;
 import dev.itemtweaks.config.ClientConfig;
+import dev.itemtweaks.config.HighlightStyle;
 import dev.itemtweaks.config.ModConfig;
 import dev.itemtweaks.hud.HudEditorScreen;
 import dev.itemtweaks.hud.Widgets;
@@ -33,7 +34,7 @@ import dev.itemtweaks.music.MediaControl;
  * The client menu drawn like the HUD: one floating glass panel per category, a row per module,
  * and settings that fold out under the module. The game and the HUD stay visible behind it.
  */
-public final class HudMenuScreen extends Screen {
+public final class HudMenuScreen extends ZoomScreen {
 	private static final int PANEL_W = 98;
 	private static final int HEADER = 18;
 	private static final int ROW = 15;
@@ -60,6 +61,7 @@ public final class HudMenuScreen extends Screen {
 
 	@Override
 	protected void init() {
+		this.applyZoom();
 		if (this.openedAt == 0L) {
 			this.openedAt = System.currentTimeMillis();
 		}
@@ -114,7 +116,21 @@ public final class HudMenuScreen extends Screen {
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
 				colors(() -> c.outlineColor, v -> c.outlineColor = v)),
 			module("Hit marker", "Ticks spring out from the crosshair when you land a hit.", () -> c.hitMarker, v -> c.hitMarker = v),
-			module("Damage numbers", "Damage floats up off whoever gets hurt.", () -> c.damageNumbers, v -> c.damageNumbers = v)
+			module("Damage numbers", "Damage floats up off whoever gets hurt.", () -> c.damageNumbers, v -> c.damageNumbers = v),
+			module("Crystal glow", "A soft glow in your color around every end crystal's core.", () -> c.crystalGlow, v -> c.crystalGlow = v,
+				colors(() -> c.crystalGlowColor, v -> c.crystalGlowColor = v),
+				slider("Size", () -> (c.crystalGlowSize - 0.4) / 1.6, v -> c.crystalGlowSize = (float) (0.4 + v * 1.6),
+					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%"))),
+			module("Kill effect", "A liquid-glass bubble and ripple where someone you hit dies. No particles.", () -> c.killEffect, v -> c.killEffect = v,
+				colors(() -> c.killEffectColor, v -> c.killEffectColor = v)),
+			module("Shield status", "Held shields glow by state: ready, blocking, or disabled by an axe.", () -> c.shieldStatus, v -> c.shieldStatus = v,
+				colors("Ready", () -> c.shieldReadyColor, v -> c.shieldReadyColor = v),
+				colors("Blocking", () -> c.shieldBlockingColor, v -> c.shieldBlockingColor = v),
+				colors("Disabled", () -> c.shieldDisabledColor, v -> c.shieldDisabledColor = v),
+				slider("Opacity", () -> (c.shieldOpacity - 10) / 90.0, v -> c.shieldOpacity = (int) Math.round(10 + v * 90),
+					v -> Component.literal(Math.round(10 + v * 90) + "%")),
+				toggle("Glow", () -> c.shieldGlow, v -> c.shieldGlow = v),
+				toggle("Only mine", () -> c.shieldOwnOnly, v -> c.shieldOwnOnly = v))
 		)));
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
 			module("Hat", "A voxel Santa hat. Only you can see cosmetics.", () -> c.hat, v -> c.hat = v,
@@ -125,11 +141,25 @@ public final class HudMenuScreen extends Screen {
 				colors(() -> c.haloColor, v -> c.haloColor = v)),
 			module("Trail", "Sparkles behind you while you move.", () -> c.trail, v -> c.trail = v)
 		)));
+		this.panels.add(new Panel("look", "Look", List.of(
+			module("UI size", "Size of the HUD and menus. 100% looks like GUI scale 3, at any GUI scale.", () -> true, v -> { },
+				slider("Size", () -> (c.uiScale - 0.6) / 1.0, v -> c.uiScale = (float) (Math.round((0.6 + v) * 20.0) / 20.0),
+					v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%"))),
+			module("Menu opacity", "How solid the menu panels are. Lower shows more of the game.", () -> true, v -> { },
+				slider("Opacity", () -> (c.menuOpacity - 20) / 80.0, v -> c.menuOpacity = (int) Math.round(20 + v * 80),
+					v -> Component.literal(Math.round(20 + v * 80) + "%")))
+		)));
 		this.panels.add(new Panel("items", "Items", List.of(
 			action("No pull-out", "Choose items that skip the raise animation.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.PULL_OUT))),
 			action("Highlighter", "Choose items that get a colored marker in inventories and on the ground.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.HIGHLIGHT))),
+			module("Marker look", "Style and opacity of every highlighted item: solid, glow or glass.", () -> true, v -> { },
+				slider("Style", () -> markerShape().ordinal() / 2.0,
+					v -> setMarkerShape(HighlightStyle.Shape.values()[(int) Math.round(v * 2)]),
+					v -> Component.literal(HighlightStyle.Shape.values()[(int) Math.round(v * 2)].name().toLowerCase(java.util.Locale.ROOT))),
+				slider("Opacity", () -> markerOpacity(), v -> setMarkerOpacity((float) v),
+					v -> Component.literal(Math.round(v * 100) + "%"))),
 			action("Drop protection", "Choose items that cannot be dropped.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.DROP))),
 			module("Leave confirm", "Asks before you disconnect or save and quit.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm)
@@ -189,15 +219,15 @@ public final class HudMenuScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderBackgroundZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		if (this.minecraft.level == null) {
 			this.renderPanorama(graphics, partialTick);
 		}
-		graphics.fill(0, 0, this.width, this.height, Ui.fade(0x58060810, this.ease(0)));
+		graphics.fill(0, 0, this.width, this.height, Ui.fade(Ui.withAlpha(0x060810, Math.round(0x50 * menuOpacity())), this.ease(0)));
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.nextStratum();
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		List<Slot> slots = this.layout();
@@ -233,7 +263,7 @@ public final class HudMenuScreen extends Screen {
 		int x = panel.x;
 		int y = panel.y + lift;
 		int h = panel.height();
-		Ui.chip(graphics, x, y, PANEL_W, h, 7.0F, Ui.fade(0xF2101116, a));
+		Ui.chip(graphics, x, y, PANEL_W, h, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
 
 		int on = 0;
 		int total = 0;
@@ -325,9 +355,13 @@ public final class HudMenuScreen extends Screen {
 			case COLORS -> {
 				int current = setting.color.getAsInt() & 0xFFFFFF;
 				int[] swatches = ClientScreen.SWATCHES;
-				int step = (w - 12) / swatches.length;
+				int labelW = setting.labelWidth();
+				if (labelW > 0) {
+					Ui.small(graphics, this.font, setting.name, x + 8, y + 3.5F, 0.72F, Ui.fade(0xFFC4C8D2, a));
+				}
+				int step = (w - 12 - labelW) / swatches.length;
 				for (int i = 0; i < swatches.length; i++) {
-					int cx = x + 6 + i * step + (step - 7) / 2;
+					int cx = x + 6 + labelW + i * step + (step - 7) / 2;
 					if (swatches[i] == current) {
 						Ui.outlineRound(graphics, cx - 2, y + 1, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
 					}
@@ -393,11 +427,11 @@ public final class HudMenuScreen extends Screen {
 		int left = buttons.get(0).x - 10 - Ui.width(brand) - 10;
 		DockButton last = buttons.get(buttons.size() - 1);
 		int right = last.x + last.w + 6;
-		Ui.chip(graphics, left, y, right - left, DOCK_H, DOCK_H / 2.0F, Ui.fade(0xE8101116, a));
+		Ui.chip(graphics, left, y, right - left, DOCK_H, DOCK_H / 2.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
 		Component hintText = Ui.medium(hint);
 		int hintW = Math.min(Ui.width(hintText), this.width - 20);
 		int hintX = (this.width - hintW - 16) / 2;
-		Ui.chip(graphics, hintX, y - 18, hintW + 16, 14, 7.0F, Ui.fade(0xC8101116, a));
+		Ui.chip(graphics, hintX, y - 18, hintW + 16, 14, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(220 * menuOpacity())), a));
 		graphics.nextStratum();
 		Ui.text(graphics, brand, left + 10, y + 5, Ui.fade(accent, a));
 		Ui.round(graphics, buttons.get(0).x - 6, y + 5, 1, DOCK_H - 10, 0.0F, Ui.fade(0x30FFFFFF, a));
@@ -484,7 +518,7 @@ public final class HudMenuScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+	protected boolean clicked(MouseButtonEvent event, boolean doubled) {
 		double mouseX = event.x();
 		double mouseY = event.y();
 		int button = event.button();
@@ -502,7 +536,7 @@ public final class HudMenuScreen extends Screen {
 			if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && Widgets.clickMusic(mouseX, mouseY, this.width, this.height)) {
 				return true;
 			}
-			return super.mouseClicked(event, doubled);
+			return super.clicked(event, doubled);
 		}
 		this.panels.remove(panel);
 		this.panels.add(panel);
@@ -554,8 +588,9 @@ public final class HudMenuScreen extends Screen {
 			case ACTION -> setting.run.run();
 			case COLORS -> {
 				int[] swatches = ClientScreen.SWATCHES;
-				int step = (slot.w - 12) / swatches.length;
-				int index = (int) Math.floor((mouseX - slot.x - 6) / step);
+				int labelW = setting.labelWidth();
+				int step = (slot.w - 12 - labelW) / swatches.length;
+				int index = (int) Math.floor((mouseX - slot.x - 6 - labelW) / step);
 				if (index >= 0 && index < swatches.length) {
 					setting.setColor.accept(swatches[index]);
 				}
@@ -576,7 +611,7 @@ public final class HudMenuScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+	protected boolean dragged(MouseButtonEvent event, double deltaX, double deltaY) {
 		if (this.dragging != null) {
 			if (Math.abs(event.x() - this.pressX) > 2 || Math.abs(event.y() - this.pressY) > 2) {
 				this.moved = true;
@@ -592,11 +627,11 @@ public final class HudMenuScreen extends Screen {
 			this.dragSlider(event.x());
 			return true;
 		}
-		return super.mouseDragged(event, deltaX, deltaY);
+		return super.dragged(event, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(MouseButtonEvent event) {
+	protected boolean released(MouseButtonEvent event) {
 		if (this.dragging != null) {
 			if (!this.moved) {
 				this.dragging.collapsed = !this.dragging.collapsed;
@@ -607,7 +642,7 @@ public final class HudMenuScreen extends Screen {
 			return true;
 		}
 		this.slider = null;
-		return super.mouseReleased(event);
+		return super.released(event);
 	}
 
 	@Override
@@ -648,6 +683,34 @@ public final class HudMenuScreen extends Screen {
 		return new Module(name, description, null, null, run, List.of());
 	}
 
+	private static HighlightStyle.Shape markerShape() {
+		List<String> ids = ModConfig.highlightIds();
+		return ids.isEmpty() ? HighlightStyle.Shape.GLASS : ModConfig.style(ids.get(0)).shape();
+	}
+
+	private static void setMarkerShape(HighlightStyle.Shape shape) {
+		for (String id : ModConfig.highlightIds()) {
+			ModConfig.style(id).setShape(shape);
+		}
+		ModConfig.save();
+	}
+
+	private static double markerOpacity() {
+		List<String> ids = ModConfig.highlightIds();
+		return ids.isEmpty() ? HighlightStyle.DEFAULT_OPACITY : ModConfig.style(ids.get(0)).opacity();
+	}
+
+	private static void setMarkerOpacity(float opacity) {
+		for (String id : ModConfig.highlightIds()) {
+			ModConfig.style(id).setOpacity(opacity);
+		}
+		ModConfig.save();
+	}
+
+	static float menuOpacity() {
+		return Mth.clamp(ClientConfig.get().menuOpacity / 100.0F, 0.2F, 1.0F);
+	}
+
 	private static Setting toggle(String name, BooleanSupplier getter, Consumer<Boolean> setter) {
 		Setting setting = new Setting(Kind.TOGGLE, name);
 		setting.bool = getter;
@@ -663,6 +726,14 @@ public final class HudMenuScreen extends Screen {
 
 	private static Setting colors(IntSupplier getter, IntConsumer setter) {
 		Setting setting = new Setting(Kind.COLORS, "Color");
+		setting.color = getter;
+		setting.setColor = setter;
+		return setting;
+	}
+
+	/** A color row with its name on the left, for modules with more than one color. */
+	private static Setting colors(String name, IntSupplier getter, IntConsumer setter) {
+		Setting setting = new Setting(Kind.COLORS, name);
 		setting.color = getter;
 		setting.setColor = setter;
 		return setting;
@@ -704,6 +775,11 @@ public final class HudMenuScreen extends Screen {
 		Setting(Kind kind, String name) {
 			this.kind = kind;
 			this.name = name;
+		}
+
+		/** Room for the name in front of the swatches; the plain "Color" row has none. */
+		int labelWidth() {
+			return this.name.equals("Color") ? 0 : 44;
 		}
 
 		int height() {

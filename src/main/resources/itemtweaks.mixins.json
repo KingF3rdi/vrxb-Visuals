@@ -14,7 +14,12 @@
 		"AvatarRendererMixin",
 		"ClientPacketListenerMixin",
 		"LevelMixin",
-		"EntityRendererMixin"
+		"EntityRendererMixin",
+		"ShieldSpecialRendererMixin",
+		"ShieldHolderMixin",
+		"ItemInHandLayerMixin",
+		"SoundManagerMixin",
+		"EndCrystalRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

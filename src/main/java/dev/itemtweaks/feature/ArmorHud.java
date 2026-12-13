@@ -29,7 +29,19 @@ public final class ArmorHud {
 	private ArmorHud() {
 	}
 
+	/** Draws in vrxb's own UI size (Ui.zoom), so it looks the same at every GUI scale. */
 	public static void render(GuiGraphics graphics, DeltaTracker tickCounter) {
+		float zoom = dev.itemtweaks.client.ui.Ui.zoom();
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(zoom, zoom);
+		try {
+			renderZoomed(graphics, tickCounter, Math.round(graphics.guiWidth() / zoom), Math.round(graphics.guiHeight() / zoom));
+		} finally {
+			graphics.pose().popMatrix();
+		}
+	}
+
+	private static void renderZoomed(GuiGraphics graphics, DeltaTracker tickCounter, int zoomW, int zoomH) {
 		if (!ModConfig.armorHud()) {
 			return;
 		}
@@ -42,7 +54,7 @@ public final class ArmorHud {
 			return;
 		}
 		boolean keepEmpty = keepEmpty();
-		Box box = box(minecraft.font, graphics.guiWidth(), graphics.guiHeight(), slots, keepEmpty);
+		Box box = box(minecraft.font, zoomW, zoomH, slots, keepEmpty);
 		paint(graphics, minecraft.font, box.x(), box.y(), slots, keepEmpty);
 	}
 

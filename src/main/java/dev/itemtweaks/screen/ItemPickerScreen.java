@@ -26,7 +26,7 @@ import dev.itemtweaks.config.ModConfig;
  * Picks the items one Items module applies to: one glass panel over the menu with a search field and a grid of
  * every item. Click adds or removes an item; right-click on a highlighted item gives it the next color.
  */
-public final class ItemPickerScreen extends Screen {
+public final class ItemPickerScreen extends ZoomScreen {
 	public enum Mode {
 		PULL_OUT("No pull-out", "Click items that should skip the raise animation."),
 		HIGHLIGHT("Highlighter", "Click items to highlight. Right-click one to change its color."),
@@ -79,6 +79,7 @@ public final class ItemPickerScreen extends Screen {
 
 	@Override
 	protected void init() {
+		this.applyZoom();
 		this.pw = Math.min(this.width - 40, 22 * CELL + PAD * 2);
 		this.ph = Math.min(this.height - 40, 260);
 		this.px = (this.width - this.pw) / 2;
@@ -131,13 +132,13 @@ public final class ItemPickerScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderBackgroundZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.fill(0, 0, this.width, this.height, 0x66060810);
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		super.render(graphics, mouseX, mouseY, partialTick);
+	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		super.renderZoomed(graphics, mouseX, mouseY, partialTick);
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		Ui.chip(graphics, this.px, this.py, this.pw, this.ph, 9.0F, 0xF0101116);
 		Ui.text(graphics, Ui.bold(this.mode.title), this.px + PAD, this.py + 9, Ui.TEXT);
@@ -175,7 +176,7 @@ public final class ItemPickerScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+	protected boolean clicked(MouseButtonEvent event, boolean doubled) {
 		int top = this.py + 50;
 		double mx = event.x();
 		double my = event.y();
@@ -190,7 +191,7 @@ public final class ItemPickerScreen extends Screen {
 			this.onClose();
 			return true;
 		}
-		return super.mouseClicked(event, doubled);
+		return super.clicked(event, doubled);
 	}
 
 	private void click(Entry entry, boolean right) {
@@ -220,7 +221,7 @@ public final class ItemPickerScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+	protected boolean scrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
 		int maxScroll = Math.max(0, (this.shown.size() + this.cols - 1) / this.cols - this.rows);
 		this.scroll = Math.max(0, Math.min(maxScroll, this.scroll - (int) Math.signum(scrollY)));
 		return true;

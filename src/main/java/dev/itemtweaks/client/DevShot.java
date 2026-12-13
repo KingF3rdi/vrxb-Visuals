@@ -35,6 +35,8 @@ public final class DevShot {
 	private static int ready;
 	private static int index = -1;
 	private static int wait;
+	private static long fpsSum;
+	private static int fpsN;
 
 	private DevShot() {
 	}
@@ -51,19 +53,46 @@ public final class DevShot {
 			c.hat = true;
 			c.wings = true;
 			c.halo = true;
+			mc.options.framerateLimit().set(260); // unlimited, so the HUD/menu FPS comparison is not capped
+			mc.options.enableVsync().set(false);
+			// the test sends no input: no AFK frame cap, and no pause menu when the window loses focus
+			mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+			mc.options.pauseOnLostFocus = false;
+			Integer gui = Integer.getInteger("vrxb.gui"); // check that vrxb looks the same at another GUI scale
+			if (gui != null) {
+				mc.options.guiScale().set(gui);
+				mc.resizeDisplay();
+			}
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.player.setYRot(0.0F);
 			mc.player.setXRot(8.0F);
 			mc.player.connection.sendCommand("time set 13000");
 			mc.player.connection.sendCommand("fill ~-3 ~ ~1 ~3 ~4 ~9 air");
 			mc.player.connection.sendCommand("summon zombie ~ ~ ~5 {NoAI:1b,PersistenceRequired:1b}");
-		}, 80));
+			mc.player.connection.sendCommand("item replace entity @s weapon.offhand with shield");
+		}, 240));
+		STEPS.add(new Step("vrxb_shield_ready", () -> { }, 30));
+		STEPS.add(new Step("vrxb_shield_disabled", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.player.getCooldowns().addCooldown(mc.player.getOffhandItem(), 200);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+		}, 30));
+		STEPS.add(new Step("vrxb_crystal", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.connection.sendCommand("summon end_crystal ~2 ~ ~4 {ShowBottom:0b}");
+		}, 30));
+		STEPS.add(new Step("vrxb_killfx", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			dev.itemtweaks.visual.KillFx.testBurst(mc.player.position().add(-2.0, 0.0, 4.0));
+		}, 4));
 		STEPS.add(new Step("vrxb_cosmetics", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT), 40));
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.setScreen(new HudMenuScreen(null));
-		}, 40));
+		}, 240));
 		ClientTickEvents.END_CLIENT_TICK.register(DevShot::tick);
 	}
 
@@ -91,10 +120,18 @@ public final class DevShot {
 			return;
 		}
 		if (wait-- > 0) {
+			// average FPS over the second half of a step (the first half lets things settle)
+			if (index >= 0 && wait < STEPS.get(index).delay() / 2) {
+				fpsSum += mc.getFps();
+				fpsN++;
+			}
 			return;
 		}
 		if (index >= 0) {
-			Screenshot.grab(mc.gameDirectory, STEPS.get(index).name() + ".png", mc.getMainRenderTarget(), 1, message -> {
+			System.out.println("[vrxb-shot] " + STEPS.get(index).name() + " avgFps=" + (fpsN == 0 ? 0 : fpsSum / fpsN));
+			fpsSum = 0;
+			fpsN = 0;
+			Screenshot.grab(mc.gameDirectory, STEPS.get(index).name() + "_gui" + Integer.getInteger("vrxb.gui", 0) + ".png", mc.getMainRenderTarget(), 1, message -> {
 			});
 		}
 		index++;

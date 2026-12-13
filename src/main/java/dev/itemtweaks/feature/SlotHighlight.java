@@ -3,6 +3,7 @@ package dev.itemtweaks.feature;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 
+import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.HighlightStyle;
 import dev.itemtweaks.config.ModConfig;
 
@@ -15,11 +16,17 @@ public final class SlotHighlight {
 		if (style == null || style.opacity() <= 0.0F) {
 			return;
 		}
-		if (style.glow()) {
-			paintGlow(graphics, x, y, style);
-		} else {
-			paintSolid(graphics, x, y, style);
+		switch (style.shape()) {
+			case GLOW -> paintGlow(graphics, x, y, style);
+			case GLASS -> paintGlass(graphics, x, y, style);
+			default -> paintSolid(graphics, x, y, style);
 		}
+	}
+
+	/** A small liquid-glass tile in the item's color behind it: tinted body, bright rim, soft shadow. */
+	private static void paintGlass(GuiGraphics graphics, int x, int y, HighlightStyle style) {
+		Ui.chip(graphics, x - 1, y - 1, 18, 18, 4.5F, style.argb(1.6F));
+		Ui.outlineRound(graphics, x - 1, y - 1, 18, 18, 4.5F, style.argb(1.2F));
 	}
 
 	private static void paintSolid(GuiGraphics graphics, int x, int y, HighlightStyle style) {

@@ -26,7 +26,7 @@ import dev.itemtweaks.hud.HudEditorScreen;
 import dev.itemtweaks.music.MediaControl;
 
 /** The client menu: every visual module, grouped by category, with switches, colors, and sliders. */
-public final class ClientScreen extends Screen {
+public final class ClientScreen extends ZoomScreen {
 	static final int[] SWATCHES = {0x6BE4FF, 0x7CF29A, 0xFFD45A, 0xFF8A3D, 0xE0343F, 0xFF6AD5, 0xB388FF, 0xF5F6FA};
 	private static final int SIDEBAR = 104;
 	private static Category remembered = Category.HUD;
@@ -44,6 +44,7 @@ public final class ClientScreen extends Screen {
 
 	@Override
 	protected void init() {
+		this.applyZoom();
 		this.buildRows();
 	}
 
@@ -97,6 +98,15 @@ public final class ClientScreen extends Screen {
 				this.rows.add(colors("Outline color", () -> c.outlineColor, v -> c.outlineColor = v));
 				this.rows.add(toggle("Hit marker", "Ticks spring out from the crosshair when you land a hit.", () -> c.hitMarker, v -> c.hitMarker = v));
 				this.rows.add(toggle("Damage numbers", "Damage floats up off whoever gets hurt.", () -> c.damageNumbers, v -> c.damageNumbers = v));
+				this.rows.add(toggle("Crystal glow", "A soft glow in your color around every end crystal's core.", () -> c.crystalGlow, v -> c.crystalGlow = v));
+				this.rows.add(colors("Glow color", () -> c.crystalGlowColor, v -> c.crystalGlowColor = v));
+				this.rows.add(toggle("Kill effect", "A liquid-glass bubble and ripple where someone you hit dies.", () -> c.killEffect, v -> c.killEffect = v));
+				this.rows.add(colors("Effect color", () -> c.killEffectColor, v -> c.killEffectColor = v));
+				this.rows.add(toggle("Shield status", "Held shields glow by state: ready, blocking, or disabled by an axe.", () -> c.shieldStatus, v -> c.shieldStatus = v));
+				this.rows.add(colors("Ready", () -> c.shieldReadyColor, v -> c.shieldReadyColor = v));
+				this.rows.add(colors("Blocking", () -> c.shieldBlockingColor, v -> c.shieldBlockingColor = v));
+				this.rows.add(colors("Disabled", () -> c.shieldDisabledColor, v -> c.shieldDisabledColor = v));
+				this.rows.add(slider("Shield opacity", () -> (c.shieldOpacity - 10) / 90.0, v -> c.shieldOpacity = (int) Math.round(10 + v * 90), v -> Component.literal(Math.round(10 + v * 90) + "%")));
 			}
 			case COSMETICS -> {
 				this.rows.add(note("Cosmetics are client-side. Press F5 to see them; only you can."));
@@ -125,8 +135,15 @@ public final class ClientScreen extends Screen {
 				}));
 			}
 			case ITEMS -> {
-				this.rows.add(note("No pull-out, highlights, drop protection, armor style, leave confirm, and the theme."));
-				this.rows.add(action("Open item settings", "Search items and choose what each one does.", () -> this.minecraft.setScreen(new ItemTweaksScreen(this))));
+				this.rows.add(action("Highlighter", "Choose items that get a marker in inventories and on the ground.", () -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.HIGHLIGHT))));
+				this.rows.add(action("No pull-out", "Choose items that skip the raise animation.", () -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.PULL_OUT))));
+				this.rows.add(action("Drop protection", "Choose items that cannot be dropped.", () -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.DROP))));
+				this.rows.add(toggle("Leave confirm", "Asks before you disconnect or save and quit.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm));
+			}
+			case LOOK -> {
+				this.rows.add(slider("UI size", () -> (c.uiScale - 0.6) / 1.0, v -> c.uiScale = (float) (Math.round((0.6 + v) * 20.0) / 20.0), v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%")));
+				this.rows.add(slider("Menu opacity", () -> (c.menuOpacity - 20) / 80.0, v -> c.menuOpacity = (int) Math.round(20 + v * 80), v -> Component.literal(Math.round(20 + v * 80) + "%")));
+				this.rows.add(note("100% size looks like GUI scale 3, at any GUI scale."));
 			}
 		}
 	}
@@ -139,21 +156,21 @@ public final class ClientScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderBackgroundZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		if (this.minecraft.level == null) {
 			this.renderPanorama(graphics, partialTick);
 		}
-		graphics.fill(0, 0, this.width, this.height, 0xC0060810);
+		graphics.fill(0, 0, this.width, this.height, Ui.withAlpha(0x060810, Math.round(0x60 * HudMenuScreen.menuOpacity())));
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		Box card = this.card();
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		Font font = this.font;
 
-		Ui.chip(graphics, card.x, card.y, card.w, card.h, 10.0F, 0xF40F1016);
-		Ui.round(graphics, card.x + 1, card.y + 1, SIDEBAR, card.h - 2, 9.0F, 0x60000000);
+		Ui.chip(graphics, card.x, card.y, card.w, card.h, 10.0F, Ui.withAlpha(0x0F1016, Math.round(255 * HudMenuScreen.menuOpacity())));
+		Ui.round(graphics, card.x + 1, card.y + 1, SIDEBAR, card.h - 2, 9.0F, 0x26000000);
 		graphics.nextStratum();
 
 		Component brand = Ui.bold("vrxb");
@@ -166,7 +183,6 @@ public final class ClientScreen extends Screen {
 			boolean hot = mouseX >= card.x + 6 && mouseX < card.x + SIDEBAR - 6 && mouseY >= navY && mouseY < navY + 18;
 			if (active) {
 				Ui.round(graphics, card.x + 6, navY, SIDEBAR - 12, 18, 6.0F, Ui.withAlpha(accent, 0x2E));
-				Ui.round(graphics, card.x + 6, navY + 4, 2, 10, 1.0F, accent);
 			} else if (hot) {
 				Ui.round(graphics, card.x + 6, navY, SIDEBAR - 12, 18, 6.0F, 0x14FFFFFF);
 			}
@@ -204,8 +220,8 @@ public final class ClientScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-		if (super.mouseClicked(event, doubled)) {
+	protected boolean clicked(MouseButtonEvent event, boolean doubled) {
+		if (super.clicked(event, doubled)) {
 			return true;
 		}
 		if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
@@ -244,23 +260,23 @@ public final class ClientScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+	protected boolean dragged(MouseButtonEvent event, double deltaX, double deltaY) {
 		if (this.draggingSlider != null) {
 			Box content = this.content();
 			this.draggingSlider.drag(event.x(), content.x, content.w);
 			return true;
 		}
-		return super.mouseDragged(event, deltaX, deltaY);
+		return super.dragged(event, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(MouseButtonEvent event) {
+	protected boolean released(MouseButtonEvent event) {
 		this.draggingSlider = null;
-		return super.mouseReleased(event);
+		return super.released(event);
 	}
 
 	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+	protected boolean scrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
 		Box content = this.content();
 		int max = Math.max(0, this.contentHeight() - content.h);
 		this.scroll = Mth.clamp(this.scroll - (int) Math.round(scrollY * 18), 0, max);
@@ -386,6 +402,11 @@ public final class ClientScreen extends Screen {
 		}
 
 		void render(GuiGraphics graphics, Font font, int x, int y, int w, boolean hot, int mouseX, int accent) {
+			if (this.kind == Kind.COLORS || this.kind == Kind.SLIDER) {
+				// sub-settings sit indented under the module they belong to
+				x += 12;
+				w -= 12;
+			}
 			if (this.kind == Kind.NOTE) {
 				Ui.small(graphics, font, Ui.fit(font, this.name, Math.round(w / 0.7F)), x + 2, y + 4, 0.7F, 0xFF8C91A0);
 				return;
@@ -436,6 +457,10 @@ public final class ClientScreen extends Screen {
 		}
 
 		boolean click(double mouseX, double mouseY, int x, int y, int w) {
+			if (this.kind == Kind.COLORS || this.kind == Kind.SLIDER) {
+				x += 12;
+				w -= 12;
+			}
 			switch (this.kind) {
 				case TOGGLE -> {
 					this.setBool.accept(!this.bool.getAsBoolean());
@@ -467,6 +492,8 @@ public final class ClientScreen extends Screen {
 		}
 
 		void drag(double mouseX, int x, int w) {
+			x += 12;
+			w -= 12;
 			Font font = net.minecraft.client.Minecraft.getInstance().font;
 			int trackX = x + 60;
 			int trackW = w - 60 - 14 - font.width("00:00") - 8;
@@ -481,7 +508,8 @@ public final class ClientScreen extends Screen {
 		COMBAT("Combat", "Visuals for fights."),
 		COSMETICS("Cosmetics", "Things only you can see on yourself."),
 		WORLD("World", "Client-side sky and time."),
-		ITEMS("Items", "The original Item Tweaks settings.");
+		ITEMS("Items", "Item markers, no pull-out, drop protection and the armor HUD."),
+		LOOK("Look", "Size and transparency of the HUD and menus.");
 
 		final String label;
 		final String blurb;
