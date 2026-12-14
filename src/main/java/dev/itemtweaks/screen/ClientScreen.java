@@ -8,6 +8,7 @@ import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -59,13 +60,34 @@ public final class ClientScreen extends Screen {
 		this.rows.clear();
 		switch (this.category) {
 			case HUD -> {
-				this.rows.add(toggle("FPS", "Frames per second in a glass pill.", () -> c.fps, v -> c.fps = v));
+				this.rows.add(cycle("Look", "Default is solid. Glassy and Liquid raise the glass amount. Roundness only opens the corners you already drew.", () -> c.hudStyle, v -> {
+					c.hudStyle = v;
+					c.glassAmount = v == 0 ? 0.0F : v == 2 ? 0.75F : 1.0F;
+				}, "Default", "Glassy", "Liquid glass"));
+				this.rows.add(slider("Glass", () -> c.glassAmount, v -> c.glassAmount = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Opacity", () -> c.hudOpacity, v -> c.hudOpacity = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Roundness", () -> c.hudRoundness, v -> c.hudRoundness = (float) v, ClientScreen::percent));
+				this.rows.add(toggle("FPS", "Frames per second in a pill.", () -> c.fps, v -> c.fps = v));
 				this.rows.add(toggle("Ping & TPS", "Your latency and the server's ticks per second.", () -> c.ping, v -> c.ping = v));
 				this.rows.add(toggle("Clock & session", "Local time and how long you have been on.", () -> c.clock, v -> c.clock = v));
 				this.rows.add(toggle("24-hour clock", "Off shows 12-hour time with AM and PM.", () -> c.clock24h, v -> c.clock24h = v));
 				this.rows.add(toggle("Totem counter", "Totems left in your whole inventory.", () -> c.totems, v -> c.totems = v));
-				this.rows.add(toggle("Armor HUD", "Worn armor with durability. Style it under Items.", ModConfig::armorHud, ModConfig::setArmorHud));
+				this.rows.add(toggle("Totem pulse", "The counter pops when a totem is used.", () -> c.totemPulse, v -> c.totemPulse = v));
+				this.rows.add(toggle("Hide totems at zero", "Hides the counter when you have none left.", () -> c.totemHideZero, v -> c.totemHideZero = v));
+				this.rows.add(slider("Totem warning", () -> c.totemWarnAt / 8.0, v -> c.totemWarnAt = (int) Math.round(v * 8), ratio -> Component.literal(Integer.toString((int) Math.round(ratio * 8)))));
+				this.rows.add(toggle("Armor HUD", "Worn armor with durability.", ModConfig::armorHud, ModConfig::setArmorHud));
+				this.rows.add(cycle("Armor layout", "List stacks the pieces. Hotbar lines them up.", () -> ModConfig.armorLayout().ordinal(), v -> {
+					ModConfig.setArmorLayout(dev.itemtweaks.config.ArmorHudOptions.Layout.values()[v]);
+					ModConfig.save();
+				}, "List", "Hotbar"));
+				this.rows.add(cycle("Armor durability", "How the remaining durability is written.", () -> ModConfig.armorReadout().ordinal(), v -> {
+					ModConfig.setArmorReadout(dev.itemtweaks.config.ArmorHudOptions.Readout.values()[v]);
+					ModConfig.save();
+				}, "Number", "Bar", "Percent"));
+				this.rows.add(toggle("Armor warning", "Low durability blinks.", () -> c.armorWarn, v -> c.armorWarn = v));
 				this.rows.add(toggle("Animations", "Slides, fades, and pulses on the HUD and the target box.", () -> c.animations, v -> c.animations = v));
+				this.rows.add(toggle("Menu motion", "The menu panels rise in when it opens.", () -> c.menuAnimations, v -> c.menuAnimations = v));
+				this.rows.add(slider("Animation speed", () -> c.animationSpeed, v -> c.animationSpeed = (float) v, ClientScreen::percent));
 				this.rows.add(action("Edit HUD layout", "Drag every widget where you want it.", () -> this.minecraft.setScreen(new HudEditorScreen(this))));
 			}
 			case MUSIC -> {
@@ -73,6 +95,9 @@ public final class ClientScreen extends Screen {
 				this.rows.add(toggle("Idle card", "Shows \"Spotify not open\" when nothing plays.", () -> c.musicIdleCard, v -> c.musicIdleCard = v));
 				this.rows.add(toggle("Lyric line", "The current lyric under the card.", () -> c.lyricLine, v -> c.lyricLine = v));
 				this.rows.add(toggle("Floating lyrics", "Each line pops up on screen as it is sung.", () -> c.floatingLyrics, v -> c.floatingLyrics = v));
+				this.rows.add(cycle("Lyric place", "Screen, pinned where the line started, or on the sky.", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky"));
+				this.rows.add(cycle("Lyric font", "Clean is Inter. Bold is Poppins. Pixel is Minecraft.", () -> c.lyricFont, v -> c.lyricFont = v, "Clean", "Bold", "Pixel"));
+				this.rows.add(cycle("Lyric words", "How the line fills in.", () -> c.lyricStyle, v -> c.lyricStyle = v, "Sweep", "Word by word", "Words appear"));
 				this.rows.add(colors("Lyric color", () -> c.accent, v -> c.accent = v));
 				this.rows.add(action("Play / pause", "Also on the card in chat, or bind a key in Controls.", () -> MediaControl.send(MediaControl.Action.PLAY_PAUSE)));
 				this.rows.add(action("Next song", "Skips to the next song.", () -> MediaControl.send(MediaControl.Action.NEXT)));
@@ -81,22 +106,46 @@ public final class ClientScreen extends Screen {
 			}
 			case NAMETAGS -> {
 				this.rows.add(toggle("Custom nametags", "Rounded tags that replace player names.", () -> c.nametags, v -> c.nametags = v));
-				this.rows.add(toggle("Health", "Health and absorption next to the name.", () -> c.nametagHealth, v -> c.nametagHealth = v));
-				this.rows.add(toggle("Totem pops", "How many totems each player has popped.", () -> c.nametagPops, v -> c.nametagPops = v));
+				this.rows.add(toggle("Totem pops", "The -N from TotemCounter, in that mod's colors.", () -> c.nametagPops, v -> c.nametagPops = v));
 				this.rows.add(toggle("Below-name text", "The server's score line under the tag.", () -> c.nametagBelowName, v -> c.nametagBelowName = v));
 				this.rows.add(toggle("Own nametag", "See your own tag in third person.", () -> c.nametagOwn, v -> c.nametagOwn = v));
+				this.rows.add(toggle("V badge", "Cyan V next to names that run vrxb Visuals.", () -> c.nametagBadge, v -> c.nametagBadge = v));
 			}
 			case COMBAT -> {
 				this.rows.add(toggle("Target box", "A glowing box on whoever you last hit.", () -> c.targetBox, v -> c.targetBox = v));
 				this.rows.add(colors("Box color", () -> c.targetColor, v -> c.targetColor = v));
 				this.rows.add(toggle("Hitboxes", "Glowing boxes on players you can see. Gold burst on a totem pop.", () -> c.hitboxes, v -> c.hitboxes = v));
+				this.rows.add(slider("Hitbox thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Hitbox glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, ClientScreen::percent));
 				this.rows.add(colors("Hitbox color", () -> c.hitboxColor, v -> c.hitboxColor = v));
 				this.rows.add(toggle("Outlines", "A colored outline around players you can see.", () -> c.outlines, v -> c.outlines = v));
+				this.rows.add(toggle("Outline glow", "A soft halo around the outline.", () -> c.outlineGlow, v -> c.outlineGlow = v));
+				this.rows.add(slider("Outline thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Outline glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, ClientScreen::percent));
 				this.rows.add(toggle("Mobs too", "Hitboxes and outlines on mobs you can see, not just players.", () -> c.mobsToo, v -> c.mobsToo = v));
 				this.rows.add(toggle("Outline health colors", "Green to red as their health drops.", () -> c.outlineHealth, v -> c.outlineHealth = v));
 				this.rows.add(colors("Outline color", () -> c.outlineColor, v -> c.outlineColor = v));
 				this.rows.add(toggle("Hit marker", "Ticks spring out from the crosshair when you land a hit.", () -> c.hitMarker, v -> c.hitMarker = v));
 				this.rows.add(toggle("Damage numbers", "Damage floats up off whoever gets hurt.", () -> c.damageNumbers, v -> c.damageNumbers = v));
+				this.rows.add(toggle("Shield status", "Green when ready, blue while blocking, red when disabled.", () -> c.shieldStatus, v -> c.shieldStatus = v));
+				this.rows.add(colors("Shield ready", () -> c.shieldReady, v -> c.shieldReady = v));
+				this.rows.add(colors("Shield blocking", () -> c.shieldBlocking, v -> c.shieldBlocking = v));
+				this.rows.add(colors("Shield disabled", () -> c.shieldDisabled, v -> c.shieldDisabled = v));
+				this.rows.add(slider("Shield opacity", () -> c.shieldOpacity, v -> c.shieldOpacity = (float) v, ClientScreen::percent));
+				this.rows.add(toggle("Shield glow", "A soft plate behind the color.", () -> c.shieldGlow, v -> c.shieldGlow = v));
+				this.rows.add(toggle("Only my shield", "Other players' shields stay plain.", () -> c.shieldOnlyMine, v -> c.shieldOnlyMine = v));
+				this.rows.add(cycle("Shield break sound", "Replaces the vanilla break.", () -> c.shieldSound, v -> c.shieldSound = v, dev.itemtweaks.visual.Cue.SHIELDS));
+				this.rows.add(cycle("Hit effect", "The burst when you land a hit.", () -> c.hitEffect, v -> c.hitEffect = v, dev.itemtweaks.visual.Fx.HITS));
+				this.rows.add(cycle("Kill effect", "The burst when they die.", () -> c.killEffect, v -> c.killEffect = v, dev.itemtweaks.visual.Fx.KILLS));
+				this.rows.add(cycle("Mace effect", "The burst on a mace smash.", () -> c.maceEffect, v -> c.maceEffect = v, dev.itemtweaks.visual.Fx.MACES));
+				this.rows.add(colors("Effect color", () -> c.effectColor, v -> c.effectColor = v));
+				this.rows.add(action("Preview effects", "Plays the effects on your skin.", () -> this.minecraft.setScreen(new PreviewScreen(this))));
+				this.rows.add(toggle("Crystal glow", "A glowing outline on end crystals.", () -> c.crystalGlow, v -> c.crystalGlow = v));
+				this.rows.add(colors("Crystal color", () -> c.crystalColor, v -> c.crystalColor = v));
+				this.rows.add(toggle("No hurt camera", "The view stays still when you take damage.", () -> c.noHurtCam, v -> c.noHurtCam = v));
+				this.rows.add(toggle("Low fire", "Fire sits lower so you can see.", () -> c.lowFire, v -> c.lowFire = v));
+				this.rows.add(toggle("Low shield", "Your shield sits lower while you block.", () -> c.lowShield, v -> c.lowShield = v));
+				this.rows.add(toggle("Clean explosions", "Hides the explosion cloud from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v));
 			}
 			case COSMETICS -> {
 				this.rows.add(note("Cosmetics are client-side. Press F5 to see them; only you can."));
@@ -125,10 +174,18 @@ public final class ClientScreen extends Screen {
 				}));
 			}
 			case ITEMS -> {
-				this.rows.add(note("No pull-out, highlights, drop protection, armor style, leave confirm, and the theme."));
-				this.rows.add(action("Open item settings", "Search items and choose what each one does.", () -> this.minecraft.setScreen(new ItemTweaksScreen(this))));
+				this.rows.add(note("Pull-out, highlights, drop protection, armor style, and the theme live in the item screen."));
+				this.rows.add(action("Open item settings", "The tabbed screen: items, armor, leave, and look.", () -> this.minecraft.setScreen(new ItemTweaksScreen(this))));
+				this.rows.add(toggle("Leave confirm", "The vanilla Leave button asks for a second click, one second later.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm));
+				this.rows.add(toggle("Mark dropped items", "Off by default. A mark on items on the ground.", () -> c.markDroppedItems, v -> c.markDroppedItems = v));
+				this.rows.add(toggle("Pause skin", "Your skin stands on the pause screen.", () -> c.pauseSkin, v -> c.pauseSkin = v));
+				this.rows.add(toggle("Chat stays clear", "HUD modules slide up so chat does not cover them.", () -> c.chatAvoid, v -> c.chatAvoid = v));
 			}
 		}
+	}
+
+	static Component percent(double ratio) {
+		return Component.literal(Math.round(ratio * 100.0) + "%");
 	}
 
 	static Component timeLabel(double ratio) {
@@ -152,7 +209,7 @@ public final class ClientScreen extends Screen {
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		Font font = this.font;
 
-		Ui.chip(graphics, card.x, card.y, card.w, card.h, 10.0F, 0xF40F1016);
+		Ui.chip(graphics, card.x, card.y, card.w, card.h, 10.0F, 0xFA16181E);
 		Ui.round(graphics, card.x + 1, card.y + 1, SIDEBAR, card.h - 2, 9.0F, 0x60000000);
 		graphics.nextStratum();
 
@@ -325,6 +382,13 @@ public final class ClientScreen extends Screen {
 		return row;
 	}
 
+	private static Row cycle(String name, String description, IntSupplier getter, IntConsumer setter, String... options) {
+		Row row = new Row(Kind.ACTION, name, description);
+		row.detail = () -> options[Math.floorMod(getter.getAsInt(), options.length)];
+		row.run = () -> setter.accept(Math.floorMod(getter.getAsInt() + 1, options.length));
+		return row;
+	}
+
 	private static Row action(String name, String description, Runnable run) {
 		Row row = new Row(Kind.ACTION, name, description);
 		row.run = run;
@@ -365,6 +429,7 @@ public final class ClientScreen extends Screen {
 		BooleanSupplier bool;
 		Consumer<Boolean> setBool;
 		Runnable run;
+		Supplier<String> detail;
 		IntSupplier color;
 		IntConsumer setColor;
 		DoubleSupplier value;
@@ -403,7 +468,11 @@ public final class ClientScreen extends Screen {
 					Ui.dot(graphics, on ? sx + 16 : sx + 6, sy + 6, 4.0F, on ? 0xFF0B0D12 : 0xFFE6E8EE);
 				}
 				case ACTION -> {
+					String value = this.detail == null ? "" : this.detail.get();
 					Ui.text(graphics, Ui.medium(this.name), x + 9, y + 6, Ui.TEXT);
+					if (!value.isEmpty()) {
+						Ui.text(graphics, Ui.medium(value), x + w - 18 - Ui.width(Ui.medium(value)), y + 6, accent);
+					}
 					Ui.small(graphics, font, Ui.fit(font, this.description, Math.round((w - 40) / 0.7F)), x + 9, y + 17, 0.7F, Ui.MUTED);
 					graphics.drawString(font, "\u203a", x + w - 14, y + 10, hot ? accent : Ui.MUTED, false);
 				}

@@ -14,7 +14,12 @@
 		"AvatarRendererMixin",
 		"ClientPacketListenerMixin",
 		"LevelMixin",
-		"EntityRendererMixin"
+		"EntityRendererMixin",
+		"ChatComponentMixin",
+		"SoundManagerMixin",
+		"ScreenEffectRendererMixin",
+		"ParticleEngineMixin",
+		"ItemInHandLayerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

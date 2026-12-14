@@ -8,7 +8,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 
+import dev.itemtweaks.config.ClientConfig;
 import dev.itemtweaks.visual.Outlines;
 
 @Mixin(EntityRenderer.class)
@@ -16,6 +18,10 @@ abstract class EntityRendererMixin {
 	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V", at = @At("TAIL"))
 	private void itemtweaks$outline(Entity entity, EntityRenderState state, float partialTick, CallbackInfo ci) {
 		int color = Outlines.color(entity);
+		ClientConfig config = ClientConfig.get();
+		if (color == 0 && config.crystalGlow && entity instanceof EndCrystal) {
+			color = 0xFF000000 | (config.crystalColor & 0xFFFFFF);
+		}
 		if (color != 0) {
 			state.outlineColor = color;
 		}

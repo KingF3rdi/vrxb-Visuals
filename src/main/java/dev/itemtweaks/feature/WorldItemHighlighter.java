@@ -26,7 +26,7 @@ public final class WorldItemHighlighter {
 	}
 
 	private static void render(WorldRenderContext context) {
-		if (disabled || ModConfig.highlightIds().isEmpty()) {
+		if (disabled || !dev.itemtweaks.config.ClientConfig.get().markDroppedItems || ModConfig.highlightIds().isEmpty()) {
 			return;
 		}
 

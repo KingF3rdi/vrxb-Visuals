@@ -23,7 +23,7 @@ import dev.itemtweaks.config.ClientConfig;
 /** The hit marker around the crosshair and the damage numbers that float off whoever gets hurt. */
 public final class CombatFx {
 	private static final long MARKER_MILLIS = 320L;
-	private static final long NUMBER_MILLIS = 1000L;
+	private static final float NUMBER_TICKS = 20.0F;
 	private static final double RANGE = 24.0;
 	private static final Map<Integer, Float> health = new HashMap<>();
 	private static final List<Popup> popups = new ArrayList<>();
@@ -55,12 +55,10 @@ public final class CombatFx {
 			float now = living.getHealth() + living.getAbsorptionAmount();
 			Float before = health.get(living.getId());
 			if (before != null && before - now >= 0.5F) {
-				Vec3 at = living.position().add(
-					(living.getRandom().nextDouble() - 0.5) * living.getBbWidth(),
-					living.getBbHeight() * (0.65 + living.getRandom().nextDouble() * 0.3),
-					(living.getRandom().nextDouble() - 0.5) * living.getBbWidth()
-				);
-				popups.add(new Popup(at, before - now, System.currentTimeMillis()));
+				double ox = (living.getRandom().nextDouble() - 0.5) * living.getBbWidth();
+				double oy = living.getBbHeight() * (0.65 + living.getRandom().nextDouble() * 0.3);
+				double oz = (living.getRandom().nextDouble() - 0.5) * living.getBbWidth();
+				popups.add(new Popup(living.getId(), ox, oy, oz, before - now, minecraft.level.getGameTime(), living.getPosition(1.0F).add(ox, oy, oz)));
 			}
 			seen.put(living.getId(), now);
 		}
@@ -78,39 +76,44 @@ public final class CombatFx {
 		}
 		ClientConfig config = ClientConfig.get();
 		if (config.damageNumbers) {
-			renderNumbers(graphics);
+			renderNumbers(graphics, deltaTracker);
 		}
 		if (config.hitMarker && minecraft.options.getCameraType().isFirstPerson()) {
 			renderMarker(graphics, config);
 		}
 	}
 
-	private static void renderNumbers(GuiGraphics graphics) {
-		long now = System.currentTimeMillis();
+	private static void renderNumbers(GuiGraphics graphics, DeltaTracker deltaTracker) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft.level == null) {
+			return;
+		}
+		float partial = deltaTracker.getGameTimeDeltaPartialTick(false);
+		long gameTime = minecraft.level.getGameTime();
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
 		Iterator<Popup> iterator = popups.iterator();
 		while (iterator.hasNext()) {
 			Popup popup = iterator.next();
-			long age = now - popup.bornAt;
-			if (age > NUMBER_MILLIS) {
+			float age = (gameTime - popup.bornTick) + partial;
+			if (age > NUMBER_TICKS) {
 				iterator.remove();
 				continue;
 			}
-			float t = age / (float) NUMBER_MILLIS;
-			Vec3 at = popup.at.add(0.0, t * 0.6, 0.0);
+			float t = Mth.clamp(age / NUMBER_TICKS, 0.0F, 1.0F);
+			Vec3 at = popup.world(minecraft, partial).add(0.0, t * 0.6, 0.0);
 			float[] screen = Projection.toGui(at, width, height);
 			if (screen == null) {
 				continue;
 			}
 			float alpha = t < 0.7F ? 1.0F : 1.0F - (t - 0.7F) / 0.3F;
-			float pop = Mth.clamp(age / 120.0F, 0.0F, 1.0F);
-			float scale = Mth.clamp(6.0F / screen[2], 0.55F, 1.3F) * (1.0F + (1.0F - pop) * 0.6F);
+			float pop = Mth.clamp(age / 2.4F, 0.0F, 1.0F);
+			float scale = Mth.clamp(6.0F / screen[2], 0.55F, 1.3F) * (1.0F + (1.0F - pop) * 0.35F);
 			int color = popup.amount >= 6.0F ? 0xFFFF4040 : popup.amount >= 3.0F ? 0xFFFF8A3D : 0xFFFFD45A;
 			Component text = Ui.bold(String.format(Locale.ROOT, popup.amount % 1.0F == 0.0F ? "%.0f" : "%.1f", popup.amount));
 			int textW = Ui.width(text);
 			graphics.pose().pushMatrix();
-			graphics.pose().translate(screen[0], screen[1]);
+			graphics.pose().translate(Projection.snap(screen[0]), Projection.snap(screen[1]));
 			graphics.pose().scale(scale, scale);
 			graphics.drawString(Minecraft.getInstance().font, text, -textW / 2, -4, Ui.fade(color, alpha), true);
 			graphics.pose().popMatrix();
@@ -139,6 +142,30 @@ public final class CombatFx {
 		}
 	}
 
-	private record Popup(Vec3 at, float amount, long bornAt) {
+	private static final class Popup {
+		private final int entityId;
+		private final double ox;
+		private final double oy;
+		private final double oz;
+		private final float amount;
+		private final long bornTick;
+		private Vec3 last;
+
+		private Popup(int entityId, double ox, double oy, double oz, float amount, long bornTick, Vec3 last) {
+			this.entityId = entityId;
+			this.ox = ox;
+			this.oy = oy;
+			this.oz = oz;
+			this.amount = amount;
+			this.bornTick = bornTick;
+			this.last = last;
+		}
+
+		private Vec3 world(Minecraft minecraft, float partial) {
+			if (minecraft.level != null && minecraft.level.getEntity(entityId) instanceof LivingEntity living && living.isAlive()) {
+				last = living.getPosition(partial).add(ox, oy, oz);
+			}
+			return last;
+		}
 	}
 }

@@ -13,7 +13,6 @@ import net.minecraft.world.item.Items;
 
 import dev.itemtweaks.config.ArmorHudOptions;
 import dev.itemtweaks.config.ModConfig;
-import dev.itemtweaks.screen.ThemePaint;
 
 public final class ArmorHud {
 	private static final EquipmentSlot[] ORDER = {
@@ -92,7 +91,8 @@ public final class ArmorHud {
 		int panelW = size[0];
 		int panelH = size[1];
 		if (ModConfig.armorTextBackground()) {
-			ThemePaint.panel(graphics, x, y, panelW, panelH);
+			dev.itemtweaks.client.ui.Ui.chip(graphics, x, y, panelW, panelH, 5.0F, dev.itemtweaks.client.ui.Ui.glass());
+			graphics.nextStratum();
 		}
 		if (layout == ArmorHudOptions.Layout.HOTBAR) {
 			int cell = cellWidth(font, slots, readout);
@@ -162,6 +162,10 @@ public final class ArmorHud {
 			return;
 		}
 		int color = barColor(stack);
+		if (ratio < 0.2F && dev.itemtweaks.config.ClientConfig.get().armorWarn) {
+			float blink = Mth.sin(System.currentTimeMillis() / 140.0F) * 0.5F + 0.5F;
+			color = dev.itemtweaks.client.ui.Ui.mix(0xFFFF3B3B, 0xFFFFFFFF, blink * 0.6F);
+		}
 		if (readout == ArmorHudOptions.Readout.BAR) {
 			if (hotbar) {
 				int barX = iconX + 2;

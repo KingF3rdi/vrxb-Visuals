@@ -9,7 +9,7 @@
 	],
 	"license": "MIT",
 	"icon": "assets/itemtweaks/icon.png",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
 		"main": [
 			"dev.itemtweaks.ItemTweaks"

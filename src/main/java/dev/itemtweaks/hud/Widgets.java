@@ -84,7 +84,7 @@ public final class Widgets {
 		@Override
 		public void render(GuiGraphics graphics, int x, int y, boolean preview) {
 			int w = this.width(preview);
-			Ui.chip(graphics, x, y, w, PILL, PILL / 2.0F, Ui.SURFACE);
+			Ui.chip(graphics, x, y, w, PILL, PILL / 2.0F, Ui.glass());
 			Ui.heartbeat(graphics, x + 8, y + 4, Ui.TEXT);
 			Component value = this.value();
 			int vx = x + 8 + 10 + 5;
@@ -139,7 +139,7 @@ public final class Widgets {
 		@Override
 		public void render(GuiGraphics graphics, int x, int y, boolean preview) {
 			int w = this.width(preview);
-			Ui.chip(graphics, x, y, w, PILL, PILL / 2.0F, Ui.SURFACE);
+			Ui.chip(graphics, x, y, w, PILL, PILL / 2.0F, Ui.glass());
 			int ping = Stats.ping();
 			int pingColor = ping < 0 || ping < 80 ? Ui.GOOD : ping < 150 ? Ui.WARN : Ui.BAD;
 			int bars = ping < 0 ? 4 : ping < 80 ? 4 : ping < 150 ? 3 : ping < 250 ? 2 : 1;
@@ -202,7 +202,7 @@ public final class Widgets {
 		public void render(GuiGraphics graphics, int x, int y, boolean preview) {
 			int h = this.height(preview);
 			int w = this.width(preview);
-			Ui.chip(graphics, x, y, w, h, h / 2.0F, Ui.SURFACE);
+			Ui.chip(graphics, x, y, w, h, h / 2.0F, Ui.glass());
 			int iconY = y + (h - 8) / 2;
 			int cursor = x + 10;
 			Ui.clockIcon(graphics, cursor, iconY, Ui.TEXT);
@@ -240,6 +240,11 @@ public final class Widgets {
 		@Override
 		public void setEnabled(boolean enabled) {
 			ClientConfig.get().totems = enabled;
+		}
+
+		@Override
+		public boolean visible() {
+			return !ClientConfig.get().totemHideZero || count(false) > 0;
 		}
 
 		private static int count(boolean preview) {
@@ -285,17 +290,23 @@ public final class Widgets {
 				}
 				lastCount = count;
 			}
-			float pulse = animated() ? 1.0F - Mth.clamp((now - changedAt) / 320.0F, 0.0F, 1.0F) : 0.0F;
+			ClientConfig config = ClientConfig.get();
+			float pulse = animated() && config.totemPulse ? 1.0F - progress(now - changedAt, 320.0F) : 0.0F;
 			float cx = x + w / 2.0F;
 			float cy = y + h / 2.0F;
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(cx, cy);
 			graphics.pose().scale(1.0F + pulse * pulse * 0.18F);
 			graphics.pose().translate(-cx, -cy);
-			int surface = dropped ? Ui.mix(Ui.SURFACE, 0xF0A0242C, pulse) : Ui.SURFACE;
+			boolean low = count <= config.totemWarnAt;
+			int surface = dropped ? Ui.mix(Ui.glass(), 0xF0A0242C, pulse) : Ui.glass();
+			if (low && count > 0 && animated()) {
+				float blink = Mth.sin(now / 160.0F) * 0.5F + 0.5F;
+				surface = Ui.mix(surface, 0xA0A0242C, blink * 0.5F);
+			}
 			Ui.chip(graphics, x, y, w, h, h / 2.0F, surface);
 			graphics.renderItem(TOTEM, x + 6, y + 2);
-			int color = count == 0 ? Ui.BAD : count <= 2 ? Ui.WARN : Ui.TEXT;
+			int color = count == 0 ? Ui.BAD : low ? Ui.WARN : Ui.TEXT;
 			Ui.text(graphics, Ui.bold(Integer.toString(count)), x + 6 + 16 + 5, textY(y, h), color);
 			graphics.pose().popMatrix();
 		}
@@ -352,7 +363,7 @@ public final class Widgets {
 			Track track = Music.track();
 			boolean sample = preview && !track.hasSong();
 			Font font = font();
-			Ui.chip(graphics, x, y, W, CARD, 6.0F, 0xE80E0E12);
+			Ui.chip(graphics, x, y, W, CARD, 6.0F, Ui.glass(0x0E0E12));
 			graphics.nextStratum();
 
 			int ax = x + 6;
@@ -360,7 +371,7 @@ public final class Widgets {
 			int art = CARD - 12;
 			long now = System.currentTimeMillis();
 			Identifier cover = track.hasSong() ? Music.art() : null;
-			float coverIn = cover == null ? 0.0F : animated() ? Mth.clamp((now - Music.artAt()) / 300.0F, 0.0F, 1.0F) : 1.0F;
+			float coverIn = cover == null ? 0.0F : animated() ? progress(now - Music.artAt(), 300.0F) : 1.0F;
 			if (coverIn < 1.0F) {
 				Ui.round(graphics, ax, ay, art, art, 3.0F, 0xFF22222A);
 				int noteColor = track.hasSong() || sample ? 0xFF6A6A78 : 0xFF1ED760;
@@ -411,7 +422,7 @@ public final class Widgets {
 			} else if (playing) {
 				this.equalizer(graphics, x + W - 15, y + 5);
 			}
-			float enter = track.hasSong() && animated() ? Mth.clamp((now - Music.changedAt()) / 380.0F, 0.0F, 1.0F) : 1.0F;
+			float enter = track.hasSong() && animated() ? progress(now - Music.changedAt(), 380.0F) : 1.0F;
 			enter = 1.0F - (1.0F - enter) * (1.0F - enter) * (1.0F - enter);
 			int slide = Math.round((1.0F - enter) * 8.0F);
 			Ui.text(graphics, Ui.fit(Ui::bold, title, tw - 2), tx + slide, y + 11, Ui.fade(Ui.TEXT, enter));
@@ -457,7 +468,7 @@ public final class Widgets {
 		}
 
 		private void renderLine(GuiGraphics graphics, Font font, int x, int y, boolean preview) {
-			Ui.chip(graphics, x, y, W, LINE, 4.0F, 0xD00E0E12);
+			Ui.chip(graphics, x, y, W, LINE, 4.0F, Ui.glass(0x0E0E12));
 			graphics.nextStratum();
 			Track track = Music.track();
 			Lyrics lyrics = Music.lyrics();
@@ -488,7 +499,7 @@ public final class Widgets {
 				lineIndex = index;
 				lineAt = now;
 			}
-			float enter = animated() ? Mth.clamp((now - lineAt) / 220.0F, 0.0F, 1.0F) : 1.0F;
+			float enter = animated() ? progress(now - lineAt, 220.0F) : 1.0F;
 			int rise = Math.round((1.0F - enter) * 4.0F);
 			LyricText.karaoke(graphics, font, text, center, textY + rise, scale, progress, Ui.fade(accent(), enter), Ui.fade(0xFFF5F6FA, enter), false);
 			int side = (W - currentW) / 2 - 10;
@@ -555,7 +566,7 @@ public final class Widgets {
 			if (!this.enabled() || !Music.track().hasSong()) {
 				return false;
 			}
-			int[] p = this.position(guiWidth, guiHeight, false);
+			int[] p = this.shown(guiWidth, guiHeight);
 			MediaControl.Action[] actions = {MediaControl.Action.PREVIOUS, MediaControl.Action.PLAY_PAUSE, MediaControl.Action.NEXT};
 			for (int i = 0; i < 3; i++) {
 				int[] r = controlRect(p[0], p[1], i);
@@ -661,6 +672,11 @@ public final class Widgets {
 
 	static boolean animated() {
 		return ClientConfig.get().animations;
+	}
+
+	/** 0 to 1 over {@code millis}, sped up or slowed down by the animation speed setting. */
+	static float progress(long age, float millis) {
+		return Mth.clamp(age * ClientConfig.get().animSpeed() / millis, 0.0F, 1.0F);
 	}
 
 	static int accent() {

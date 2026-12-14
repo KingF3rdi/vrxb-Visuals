@@ -56,6 +56,20 @@ public abstract class HudWidget {
 		return new int[] {toPixel(anchor[0], guiWidth, width), toPixel(anchor[1], guiHeight, height)};
 	}
 
+	private float avoid;
+
+	/** The in-game position, moved up out of the chat when chat would cover it. */
+	public int[] shown(int guiWidth, int guiHeight) {
+		int[] p = this.position(guiWidth, guiHeight, false);
+		return new int[] {p[0], p[1] + Math.round(this.avoid)};
+	}
+
+	void updateAvoid(int[] chat, int guiWidth, int guiHeight) {
+		int[] p = this.position(guiWidth, guiHeight, false);
+		int target = ClientConfig.get().chatAvoid ? ChatArea.push(chat, p[0], p[1], this.width(false), this.height(false), guiWidth, guiHeight) : 0;
+		this.avoid = target;
+	}
+
 	public void place(int x, int y, int guiWidth, int guiHeight, boolean preview) {
 		this.saveAnchor(toAnchor(x, guiWidth, this.width(preview)), toAnchor(y, guiHeight, this.height(preview)));
 	}

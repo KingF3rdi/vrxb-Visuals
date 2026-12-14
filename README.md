@@ -35,7 +35,7 @@ Open **Edit HUD layout** from the menu to drag any widget. Widgets snap to the s
 - **Lyric line** under the card: the current line fills in the accent color as it is sung, with the previous and next lines on the sides.
 - **Floating lyrics**: each new line appears at a random spot in the upper half of the screen in large type, fills in karaoke style, then fades out.
 
-**Nametags.** Players get a rounded tag with their name and health. A red pill with a totem icon counts their totem pops (`-3`) and flashes on each pop. The count resets when they die. The scoreboard line under the name, if the server sets one, shows under the tag. Turn on **Own nametag** to see yours in third person.
+**Nametags.** Players get a rounded tag with their name. A cyan **V** sits beside anyone running vrxb Visuals (always on you; other players when the server also has the mod). A red pill with a totem icon counts their totem pops (`-3`) and flashes on each pop. The count resets when they die. The scoreboard line under the name, if the server sets one, shows under the tag. Turn on **Own nametag** to see yours in third person.
 
 **Combat.**
 

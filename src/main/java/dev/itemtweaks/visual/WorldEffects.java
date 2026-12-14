@@ -58,38 +58,39 @@ public final class WorldEffects {
 		if (minecraft.level == null) {
 			return;
 		}
-		int rgb = ClientConfig.get().hitboxColor;
+		ClientConfig config = ClientConfig.get();
+		int rgb = config.hitboxColor;
+		float glow = config.hitboxGlow;
 		for (Entity entity : minecraft.level.entitiesForRendering()) {
 			if (!(entity instanceof LivingEntity player) || player == target || !Outlines.visible(player)) {
 				continue;
 			}
 			float distance = (float) Math.sqrt(player.distanceToSqr(minecraft.player));
 			float fade = Mth.clamp(1.2F - distance / 64.0F, 0.35F, 1.0F);
-			AABB box = lerpedBox(player).inflate(0.04);
+			AABB box = lerpedBox(player).inflate(0.015);
 			float pop = player instanceof Player popper ? Combat.popFlash(popper) : 0.0F;
-			if (pop > 0.0F) {
-				float grow = (1.0F - pop) * 0.9F;
-				int gold = 0xFFD45A;
-				Gizmos.cuboid(box.inflate(grow), GizmoStyle.stroke(Ui.withAlpha(gold, Math.round(220 * pop)), 3.0F));
-				Gizmos.cuboid(box.inflate(grow * 0.5F), GizmoStyle.stroke(Ui.withAlpha(gold, Math.round(120 * pop)), 6.0F));
-			}
 			int color = pop > 0.0F ? Ui.mix(0xFF000000 | rgb, 0xFFFFD45A, pop) & 0xFFFFFF : rgb;
-			Gizmos.cuboid(box.inflate(0.012), GizmoStyle.stroke(Ui.withAlpha(color, Math.round(50 * fade)), 6.0F));
-			Gizmos.cuboid(box, GizmoStyle.strokeAndFill(Ui.withAlpha(color, Math.round(170 * fade)), 2.0F, Ui.withAlpha(color, Math.round(14 * fade))));
+			float width = 1.05F + config.hitboxThickness * 1.15F;
+			if (glow > 0.02F) {
+				float halo = width + 2.2F + glow * 8.0F;
+				Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(color, Math.round((28.0F + 70.0F * glow) * fade)), halo));
+			}
+			Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(color, Math.round(150.0F * fade)), width));
+			Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(0xFFFFFF, Math.round(70.0F * fade)), Math.max(0.6F, width * 0.35F)));
 		}
 	}
 
 	private static void renderTargetBox(LivingEntity target) {
 		long age = Combat.targetAge();
 		float snap = ClientConfig.get().animations ? Mth.clamp(1.0F - age / 160.0F, 0.0F, 1.0F) : 0.0F;
-		AABB box = lerpedBox(target).inflate(0.06 + snap * snap * 0.35);
+		AABB box = lerpedBox(target).inflate(0.03 + snap * 0.04);
 		float fade = age < Combat.TARGET_MILLIS - 600L ? 1.0F : (Combat.TARGET_MILLIS - age) / 600.0F;
 		float hurt = target.hurtTime > 0 ? target.hurtTime / 10.0F : 0.0F;
 		int rgb = ClientConfig.get().targetColor;
-		int hot = Ui.mix(0xFF000000 | rgb, 0xFFFFE0A0, hurt * 0.6F);
-		Gizmos.cuboid(box.inflate(0.018), GizmoStyle.stroke(Ui.withAlpha(rgb, Math.round(70 * fade)), 7.0F));
-		Gizmos.cuboid(box.inflate(0.009), GizmoStyle.stroke(Ui.withAlpha(rgb, Math.round(140 * fade)), 4.5F));
-		Gizmos.cuboid(box, GizmoStyle.strokeAndFill(Ui.fade(hot, fade), 2.5F, Ui.withAlpha(rgb, Math.round((30 + 45 * hurt) * fade))));
+		int hot = Ui.mix(0xFF000000 | rgb, 0xFFFFE0A0, hurt * 0.55F) & 0xFFFFFF;
+		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(hot, Math.round(55.0F * fade)), 7.0F + hurt * 2.0F));
+		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(hot, Math.round(150.0F * fade)), 1.15F + hurt * 0.4F));
+		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(0xFFFFFF, Math.round(80.0F * fade)), 0.45F));
 	}
 
 	public static void tick(Minecraft minecraft) {

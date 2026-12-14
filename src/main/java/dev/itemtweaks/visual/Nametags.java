@@ -3,7 +3,6 @@ package dev.itemtweaks.visual;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -11,23 +10,19 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ClientConfig;
 
 /**
- * Replaces player nametags with rounded glass tags that show health and totem pops.
+ * Replaces player nametags with rounded tags that show the name and totem pops.
  * Vanilla still decides who gets a tag (teams, sneaking, distance); this only changes how it looks.
  */
 public final class Nametags {
 	private static final List<Entry> frame = new ArrayList<>();
-	private static ItemStack totem;
 
 	private Nametags() {
 	}
@@ -77,11 +72,8 @@ public final class Nametags {
 			if (screen == null) {
 				continue;
 			}
-			float distance = (float) Math.sqrt(entry.distanceSq);
-			float scale = Mth.clamp(1.0F - (distance - 6.0F) / 70.0F, 0.6F, 1.0F);
 			graphics.pose().pushMatrix();
-			graphics.pose().translate(screen[0], screen[1]);
-			graphics.pose().scale(scale, scale);
+			graphics.pose().translate(Projection.snap(screen[0]), Projection.snap(screen[1]));
 			drawTag(graphics, minecraft.font, player, entry, config);
 			graphics.pose().popMatrix();
 			graphics.nextStratum();
@@ -92,50 +84,32 @@ public final class Nametags {
 		float alpha = entry.discrete ? 0.55F : 1.0F;
 		Component name = player.getDisplayName();
 		int nameW = font.width(name);
-
-		String health = null;
-		int heartW = font.width("\u2764");
-		if (config.nametagHealth) {
-			float hp = player.getHealth() + player.getAbsorptionAmount();
-			if (hp > 0.0F) {
-				health = String.format(Locale.ROOT, "%.1f", hp);
-			}
-		}
-		int mainW = 5 + nameW + (health != null ? 5 + heartW + 2 + font.width(health) : 0) + 5;
-		int pops = config.nametagPops ? Combat.pops(player) : 0;
-		String popText = "-" + pops;
-		int popW = pops > 0 ? 3 + 10 + 1 + font.width(popText) + 4 : 0;
+		boolean badge = config.nametagBadge && Peers.wears(player);
+		int badgeW = badge ? 12 : 0;
+		int pops = config.nametagPops ? TotemPops.count(player) : 0;
+		String popText = pops > 0 ? " -" + pops : "";
+		int popW = pops > 0 ? font.width(popText) : 0;
+		int mainW = 5 + nameW + popW + 5;
 		int height = 13;
 		boolean below = config.nametagBelowName && entry.below != null;
 		int belowW = below ? font.width(entry.below) + 8 : 0;
 
-		int total = mainW + (pops > 0 ? 2 + popW : 0);
+		int total = (badge ? badgeW + 2 : 0) + mainW;
 		int x = -total / 2;
 		int y = -height - (below ? 12 : 0);
 
-		Ui.chip(graphics, x, y, mainW, height, 4.0F, Ui.fade(0xD8141218, alpha));
-		int textX = x + 5;
-		graphics.drawString(font, name, textX, y + 3, Ui.fade(0xFFFFFFFF, alpha), false);
-		if (health != null) {
-			int heartX = textX + nameW + 5;
-			int heartColor = player.getAbsorptionAmount() > 0.0F ? 0xFFFFC94A : 0xFFFF4D5E;
-			graphics.drawString(font, "\u2764", heartX, y + 3, Ui.fade(heartColor, alpha), false);
-			float ratio = player.getMaxHealth() <= 0.0F ? 1.0F : player.getHealth() / player.getMaxHealth();
-			int hpColor = ratio > 0.6F ? 0xFFF5F6FA : ratio > 0.3F ? 0xFFFFD45A : 0xFFFF6B6B;
-			graphics.drawString(font, health, heartX + heartW + 2, y + 3, Ui.fade(hpColor, alpha), false);
+		if (badge) {
+			int accent = 0xFF000000 | (config.accent & 0xFFFFFF);
+			Ui.chip(graphics, x, y, badgeW, height, 4.0F, Ui.fade(Ui.mix(Ui.glass(0x141218), accent, 0.35F), alpha));
+			graphics.drawString(font, "V", x + 3, y + 3, Ui.fade(accent, alpha), false);
+			x += badgeW + 2;
 		}
 
+		Ui.chip(graphics, x, y, mainW, height, 4.0F, Ui.fade(Ui.glass(0x141218), alpha));
+		int textX = x + 5;
+		graphics.drawString(font, name, textX, y + 3, Ui.fade(0xFFFFFFFF, alpha), false);
 		if (pops > 0) {
-			int px = x + mainW + 2;
-			float flash = Combat.popFlash(player);
-			int base = Ui.mix(0xE0B8262F, 0xF0FF7A3D, flash);
-			Ui.chip(graphics, px, y, popW, height, 4.0F, Ui.fade(base, alpha));
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(px + 3, y + 1.5F);
-			graphics.pose().scale(0.625F, 0.625F);
-			graphics.renderItem(totem(), 0, 0);
-			graphics.pose().popMatrix();
-			graphics.drawString(font, popText, px + 3 + 10 + 1, y + 3, Ui.fade(0xFFFFFFFF, alpha), false);
+			graphics.drawString(font, popText, textX + nameW, y + 3, Ui.fade(TotemPops.color(pops), alpha), false);
 		}
 
 		if (below) {
@@ -144,13 +118,6 @@ public final class Nametags {
 			Ui.round(graphics, bx, by, belowW, 11, 3.0F, Ui.fade(0xB0141218, alpha));
 			graphics.drawString(font, entry.below, bx + 4, by + 2, Ui.fade(0xFFE6E8EE, alpha), false);
 		}
-	}
-
-	private static ItemStack totem() {
-		if (totem == null) {
-			totem = new ItemStack(Items.TOTEM_OF_UNDYING);
-		}
-		return totem;
 	}
 
 	private record Entry(int id, Vec3 position, double distanceSq, boolean discrete, Component below) {

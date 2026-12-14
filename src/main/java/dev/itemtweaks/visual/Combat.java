@@ -47,9 +47,10 @@ public final class Combat {
 	}
 
 	public static void onAttack(Entity entity) {
-		if (entity instanceof LivingEntity) {
+		if (entity instanceof LivingEntity living) {
 			targetId = entity.getId();
 			targetHitAt = System.currentTimeMillis();
+			Fx.onAttack(living);
 		}
 	}
 

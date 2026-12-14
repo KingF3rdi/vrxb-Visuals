@@ -83,7 +83,7 @@ public final class ItemTweaksScreen extends Screen {
 	private Drag drag = Drag.NONE;
 
 	public ItemTweaksScreen(Screen parent) {
-		super(Component.literal("Item Tweaks"));
+		super(Component.literal("Items"));
 		this.parent = parent;
 		for (Item item : BuiltInRegistries.ITEM) {
 			if (item == Items.AIR) {
@@ -283,7 +283,7 @@ public final class ItemTweaksScreen extends Screen {
 		Rect card = layout.card;
 
 		ThemePaint.card(graphics, card.x, card.y, card.w, card.h);
-		graphics.drawString(this.font, "Item Tweaks", card.x + 16, card.y + 12, ThemePaint.ink(), false);
+		graphics.drawString(this.font, "Items", card.x + 16, card.y + 12, ThemePaint.ink(), false);
 		graphics.drawString(this.font, this.fit(this.page.hint, card.w - 96), card.x + 16, card.y + 24, ThemePaint.muted(), false);
 		ThemePaint.panel(graphics, layout.nav.x, layout.nav.y, layout.nav.w, layout.nav.h);
 		graphics.drawString(this.font, "Overview", layout.nav.x + 8, layout.nav.y + 7, ThemePaint.muted(), false);

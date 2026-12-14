@@ -34,4 +34,10 @@ public final class Projection {
 		float ndcY = clip.y / clip.w;
 		return new float[] {(ndcX * 0.5F + 0.5F) * guiWidth, (1.0F - (ndcY * 0.5F + 0.5F)) * guiHeight, clip.w};
 	}
+
+	/** Rounds a GUI coordinate onto a physical pixel so a tag's pieces stay locked together. */
+	public static float snap(float gui) {
+		int s = dev.itemtweaks.client.ui.Ui.scale();
+		return Math.round(gui * s) / (float) s;
+	}
 }
