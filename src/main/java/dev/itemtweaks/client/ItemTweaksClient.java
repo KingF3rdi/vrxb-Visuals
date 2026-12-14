@@ -142,7 +142,7 @@ public final class ItemTweaksClient implements ClientModInitializer {
 				} else if (client.screen instanceof ClientScreen screen) {
 					client.setScreen(screen.parent());
 				} else {
-					client.setScreen(new HudMenuScreen(client.screen));
+					client.setScreen(ClientConfig.get().classicMenu ? new ClientScreen(client.screen) : new HudMenuScreen(client.screen));
 				}
 			}
 		});

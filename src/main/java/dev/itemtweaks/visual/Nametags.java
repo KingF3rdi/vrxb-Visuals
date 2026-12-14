@@ -114,7 +114,8 @@ public final class Nametags {
 		int nameW = font.width(name);
 		boolean badge = config.nametagBadge && Peers.wears(player);
 		int badgeW = badge ? 12 : 0;
-		int pops = config.nametagPops ? TotemPops.count(player) : 0;
+		boolean own = player == net.minecraft.client.Minecraft.getInstance().player;
+		int pops = config.nametagPops && (!own || config.nametagOwnPops) ? TotemPops.count(player) : 0;
 		String popText = pops > 0 ? " -" + pops : "";
 		int popW = pops > 0 ? font.width(popText) : 0;
 		int mainW = 5 + nameW + popW + 5;

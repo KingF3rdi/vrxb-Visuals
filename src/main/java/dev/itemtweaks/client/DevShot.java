@@ -70,6 +70,12 @@ public final class DevShot {
 			mc.player.connection.sendCommand("fill ~-3 ~ ~1 ~3 ~4 ~9 air");
 			mc.player.connection.sendCommand("summon zombie ~ ~ ~5 {NoAI:1b,PersistenceRequired:1b}");
 			mc.player.connection.sendCommand("item replace entity @s weapon.offhand with shield");
+			dev.itemtweaks.config.ClientConfig hud = dev.itemtweaks.config.ClientConfig.get();
+			hud.keystrokes = true;
+			hud.cps = true;
+			hud.coords = true;
+			mc.player.connection.sendCommand("effect give @s speed 90 1");
+			mc.player.getCooldowns().addCooldown(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_PEARL), 400);
 		}, 240));
 		STEPS.add(new Step("vrxb_shield_ready", () -> { }, 30));
 		STEPS.add(new Step("vrxb_shield_disabled", () -> {
@@ -93,6 +99,28 @@ public final class DevShot {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.setScreen(new HudMenuScreen(null));
 		}, 240));
+		// the same view with one cost removed at a time, to see where frames go
+		STEPS.add(new Step("vrxb_noglow", () -> {
+			Minecraft.getInstance().setScreen(null);
+			dev.itemtweaks.config.ClientConfig.get().outlines = false;
+		}, 160));
+		STEPS.add(new Step("vrxb_nohud", () -> {
+			dev.itemtweaks.config.ClientConfig.get().outlines = true;
+			Minecraft.getInstance().options.hideGui = true;
+		}, 160));
+		STEPS.add(new Step("vrxb_preview", () -> {
+			Minecraft.getInstance().options.hideGui = false;
+			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.PreviewScreen(null));
+		}, 60));
+		STEPS.add(new Step("vrxb_picker", () -> {
+			dev.itemtweaks.config.ClientConfig c = dev.itemtweaks.config.ClientConfig.get();
+			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.ColorPickerScreen(null, "Outline color", () -> c.outlineColor, v -> c.outlineColor = v));
+		}, 40));
+		String only = System.getProperty("vrxb.only"); // e.g. vrxb_preview,vrxb_picker: the setup step plus these
+		if (only != null) {
+			java.util.List<String> keep = java.util.List.of(only.split(","));
+			STEPS.removeIf(step -> !step.name().equals("vrxb_hud") && !keep.contains(step.name()));
+		}
 		ClientTickEvents.END_CLIENT_TICK.register(DevShot::tick);
 	}
 

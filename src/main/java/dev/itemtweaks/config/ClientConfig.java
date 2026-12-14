@@ -1,6 +1,8 @@
 package dev.itemtweaks.config;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -9,7 +11,9 @@ import java.util.Map;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -27,12 +31,19 @@ public final class ClientConfig {
 	public float uiScale = 1.0F;
 	/** How solid the menu panels are, in percent: lower lets more of the game show through. */
 	public int menuOpacity = 40;
+	/** Right Shift opens the classic menu instead of the modern one. Switching menus changes no module settings. */
+	public boolean classicMenu = false;
 
 	public boolean fps = true;
 	public boolean ping = true;
 	public boolean clock = true;
 	public boolean clock24h = true;
 	public boolean totems = true;
+	public boolean keystrokes = false;
+	public boolean cps = false;
+	public boolean coords = false;
+	public boolean potions = true;
+	public boolean cooldowns = true;
 	public boolean totemPulse = true;
 	public int totemWarnAt = 2;
 	public boolean totemHideZero = false;
@@ -62,6 +73,8 @@ public final class ClientConfig {
 
 	public boolean nametags = true;
 	public boolean nametagPops = true;
+	/** Pops on your own tag (third person); off leaves only other players with a count. */
+	public boolean nametagOwnPops = false;
 	public boolean nametagBelowName = true;
 	public boolean nametagOwn = false;
 	public boolean nametagBadge = true;
@@ -175,8 +188,7 @@ public final class ClientConfig {
 			return;
 		}
 		try {
-			ClientConfig read = GSON.fromJson(Files.readString(PATH), ClientConfig.class);
-			current = read == null ? new ClientConfig() : read;
+			current = readLenient(Files.readString(PATH));
 			if (current.anchors == null) {
 				current.anchors = new LinkedHashMap<>();
 			}
@@ -202,16 +214,51 @@ public final class ClientConfig {
 				current.glassAmount = 0.82F;
 			}
 			current.lyricSize = Math.max(0.5F, Math.min(1.5F, current.lyricSize));
+			if (current.shieldOpacity > 1.0F) {
+				current.shieldOpacity /= 100.0F; // older builds stored percent
+			}
 			current.shieldOpacity = clamp01(current.shieldOpacity);
 			current.outlineThickness = clamp01(current.outlineThickness);
 			current.outlineGlowAmount = clamp01(current.outlineGlowAmount);
 			current.hitboxThickness = clamp01(current.hitboxThickness);
 			current.hitboxGlow = clamp01(current.hitboxGlow);
 			current.totemWarnAt = Math.max(0, Math.min(8, current.totemWarnAt));
-		} catch (IOException | JsonParseException exception) {
-			ItemTweaks.LOGGER.error("Could not read config/vrxb Visuals/client.json. Using defaults.", exception);
+		} catch (IOException | RuntimeException exception) {
+			ItemTweaks.LOGGER.error("Could not read config/vrxb Visuals/client.json. Using defaults; the old file is kept as client.json.broken.", exception);
+			try {
+				Files.copy(PATH, PATH.resolveSibling("client.json.broken"), StandardCopyOption.REPLACE_EXISTING);
+			} catch (IOException ignored) {
+			}
 			current = new ClientConfig();
 		}
+	}
+
+	/**
+	 * Reads field by field, so one value of the wrong type (say a setting that changed from on/off to a list of
+	 * styles) keeps its default instead of resetting every setting. Missing values keep their defaults too.
+	 */
+	private static ClientConfig readLenient(String text) {
+		JsonObject json = JsonParser.parseString(text).getAsJsonObject();
+		ClientConfig read = new ClientConfig();
+		for (Field field : ClientConfig.class.getDeclaredFields()) {
+			if (Modifier.isStatic(field.getModifiers()) || !json.has(field.getName())) {
+				continue;
+			}
+			JsonElement value = json.get(field.getName());
+			try {
+				if (field.getType() == int.class && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+					field.setInt(read, value.getAsBoolean() ? 1 : 0); // a toggle that became styles: on means the first style
+				} else {
+					Object parsed = GSON.fromJson(value, field.getGenericType());
+					if (parsed != null) {
+						field.set(read, parsed);
+					}
+				}
+			} catch (RuntimeException | IllegalAccessException exception) {
+				ItemTweaks.LOGGER.warn("Ignoring config value {}: {}", field.getName(), exception.getMessage());
+			}
+		}
+		return read;
 	}
 
 	public static void save() {

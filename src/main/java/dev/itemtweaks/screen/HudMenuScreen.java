@@ -103,6 +103,11 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("Animations", "Slides, fades, and pulses on the HUD, the menu, and the target box.", () -> c.animations, v -> c.animations = v,
 				toggle("Menu motion", () -> c.menuAnimations, v -> c.menuAnimations = v),
 				slider("Speed", () -> c.animationSpeed, v -> c.animationSpeed = (float) v, HudMenuScreen::percent)),
+			module("Keystrokes", "WASD, mouse buttons with CPS, and space. Keys light up as you press them.", () -> c.keystrokes, v -> c.keystrokes = v),
+			module("CPS", "Left and right clicks per second.", () -> c.cps, v -> c.cps = v),
+			module("Coordinates", "Your block position and the way you face.", () -> c.coords, v -> c.coords = v),
+			module("Potion effects", "Active effects with time left; turns red in the last 10 seconds.", () -> c.potions, v -> c.potions = v),
+			module("Cooldowns", "Pearl, wind charge, shield and chorus fruit cooldowns while they run.", () -> c.cooldowns, v -> c.cooldowns = v),
 			module("Chat clear", "HUD modules slide up so chat does not cover them.", () -> c.chatAvoid, v -> c.chatAvoid = v),
 			action("Edit layout", "Drag every widget where you want it.", () -> this.minecraft.setScreen(new HudEditorScreen(this)))
 		)));
@@ -123,6 +128,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		this.panels.add(new Panel("nametags", "Nametags", List.of(
 			module("Nametags", "Rounded tags. Pop numbers come from TotemCounter.", () -> c.nametags, v -> c.nametags = v,
 				toggle("Totem pops", () -> c.nametagPops, v -> c.nametagPops = v),
+				toggle("Pops on my tag", () -> c.nametagOwnPops, v -> c.nametagOwnPops = v),
 				toggle("Below name", () -> c.nametagBelowName, v -> c.nametagBelowName = v),
 				toggle("V badge", () -> c.nametagBadge, v -> c.nametagBadge = v)),
 			module("Own nametag", "See your own tag in third person.", () -> c.nametagOwn, v -> c.nametagOwn = v)
@@ -415,13 +421,22 @@ public final class HudMenuScreen extends ZoomScreen {
 				if (labelW > 0) {
 					Ui.small(graphics, this.font, setting.name, x + 8, y + 3.5F, 0.72F, Ui.fade(0xFFC4C8D2, a));
 				}
-				int step = (w - 12 - labelW) / swatches.length;
+				int step = (w - 12 - labelW) / (swatches.length + 1);
 				for (int i = 0; i < swatches.length; i++) {
 					int cx = x + 6 + labelW + i * step + (step - 7) / 2;
 					if (swatches[i] == current) {
 						Ui.outlineRound(graphics, cx - 2, y + 1, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
 					}
 					Ui.round(graphics, cx, y + 3, 7, 7, 3.5F, Ui.fade(0xFF000000 | swatches[i], a));
+				}
+				// the last slot opens the full color picker; it shows the color when it is not one of the presets
+				int px = x + 6 + labelW + swatches.length * step + (step - 7) / 2;
+				boolean custom = java.util.Arrays.stream(swatches).noneMatch(sw -> sw == current);
+				if (custom) {
+					Ui.outlineRound(graphics, px - 2, y + 1, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
+					Ui.round(graphics, px, y + 3, 7, 7, 3.5F, Ui.fade(0xFF000000 | current, a));
+				} else {
+					Ui.small(graphics, this.font, "+", px + 1, y + 2.5F, 0.9F, Ui.fade(0xFFC4C8D2, a));
 				}
 			}
 			case SLIDER -> {
@@ -454,7 +469,11 @@ public final class HudMenuScreen extends ZoomScreen {
 	private List<DockButton> dockButtons() {
 		List<DockButton> buttons = new ArrayList<>();
 		buttons.add(new DockButton("Edit HUD", () -> this.minecraft.setScreen(new HudEditorScreen(this))));
-		buttons.add(new DockButton("Classic menu", () -> this.minecraft.setScreen(new ClientScreen(this))));
+		buttons.add(new DockButton("Classic menu", () -> {
+			ClientConfig.get().classicMenu = true;
+			ClientConfig.save();
+			this.minecraft.setScreen(new ClientScreen(this.parent));
+		}));
 		buttons.add(new DockButton("Reset panels", this::resetPanels));
 		Component brand = Ui.bold("vrxb");
 		int width = 10 + Ui.width(brand) + 10;
@@ -645,10 +664,12 @@ public final class HudMenuScreen extends ZoomScreen {
 			case COLORS -> {
 				int[] swatches = ClientScreen.SWATCHES;
 				int labelW = setting.labelWidth();
-				int step = (slot.w - 12 - labelW) / swatches.length;
+				int step = (slot.w - 12 - labelW) / (swatches.length + 1);
 				int index = (int) Math.floor((mouseX - slot.x - 6 - labelW) / step);
 				if (index >= 0 && index < swatches.length) {
 					setting.setColor.accept(swatches[index]);
+				} else if (index == swatches.length) {
+					this.minecraft.setScreen(new ColorPickerScreen(this, setting.name.equals("Color") ? slot.module.name() : setting.name, setting.color, setting.setColor));
 				}
 			}
 			case SLIDER -> {

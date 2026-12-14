@@ -73,6 +73,11 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Clock & session", "Local time and how long you have been on.", () -> c.clock, v -> c.clock = v));
 				this.rows.add(toggle("24-hour clock", "Off shows 12-hour time with AM and PM.", () -> c.clock24h, v -> c.clock24h = v));
 				this.rows.add(toggle("Totem counter", "Totems left in your whole inventory.", () -> c.totems, v -> c.totems = v));
+				this.rows.add(toggle("Keystrokes", "WASD, mouse buttons with CPS, and space.", () -> c.keystrokes, v -> c.keystrokes = v));
+				this.rows.add(toggle("CPS", "Left and right clicks per second.", () -> c.cps, v -> c.cps = v));
+				this.rows.add(toggle("Coordinates", "Your block position and the way you face.", () -> c.coords, v -> c.coords = v));
+				this.rows.add(toggle("Potion effects", "Active effects with time left.", () -> c.potions, v -> c.potions = v));
+				this.rows.add(toggle("Cooldowns", "Pearl, wind charge, shield and chorus fruit.", () -> c.cooldowns, v -> c.cooldowns = v));
 				this.rows.add(toggle("Totem pulse", "The counter pops when a totem is used.", () -> c.totemPulse, v -> c.totemPulse = v));
 				this.rows.add(toggle("Hide totems at zero", "Hides the counter when you have none left.", () -> c.totemHideZero, v -> c.totemHideZero = v));
 				this.rows.add(slider("Totem warning", () -> c.totemWarnAt / 8.0, v -> c.totemWarnAt = (int) Math.round(v * 8), ratio -> Component.literal(Integer.toString((int) Math.round(ratio * 8)))));
@@ -108,6 +113,7 @@ public final class ClientScreen extends ZoomScreen {
 			case NAMETAGS -> {
 				this.rows.add(toggle("Custom nametags", "Rounded tags that replace player names.", () -> c.nametags, v -> c.nametags = v));
 				this.rows.add(toggle("Totem pops", "The -N from TotemCounter, in that mod's colors.", () -> c.nametagPops, v -> c.nametagPops = v));
+				this.rows.add(toggle("Pops on my tag", "Your own count, on your tag in third person.", () -> c.nametagOwnPops, v -> c.nametagOwnPops = v));
 				this.rows.add(toggle("Below-name text", "The server's score line under the tag.", () -> c.nametagBelowName, v -> c.nametagBelowName = v));
 				this.rows.add(toggle("Own nametag", "See your own tag in third person.", () -> c.nametagOwn, v -> c.nametagOwn = v));
 				this.rows.add(toggle("V badge", "Cyan V next to names that run vrxb Visuals.", () -> c.nametagBadge, v -> c.nametagBadge = v));
@@ -236,7 +242,8 @@ public final class ClientScreen extends ZoomScreen {
 			Ui.text(graphics, Ui.medium(option.label), card.x + 16, navY + 5, active ? Ui.TEXT : Ui.MUTED);
 			navY += 20;
 		}
-		Ui.small(graphics, font, "Right Shift opens this menu", card.x + 10, card.y + card.h - 14, 0.6F, 0xFF6E7380);
+		boolean switchHot = this.overSwitch(mouseX, mouseY);
+		Ui.small(graphics, font, "Modern menu \u203a", card.x + 10, card.y + card.h - 15, 0.7F, switchHot ? accent : 0xFF8C91A0);
 
 		Box content = this.content();
 		Ui.text(graphics, Ui.bold(this.category.label), content.x, card.y + 12, Ui.TEXT);
@@ -277,6 +284,13 @@ public final class ClientScreen extends ZoomScreen {
 		double mouseX = event.x();
 		double mouseY = event.y();
 		Box card = this.card();
+		if (this.overSwitch(mouseX, mouseY)) {
+			// remembered: Right Shift opens the modern menu from now on
+			ClientConfig.get().classicMenu = false;
+			ClientConfig.save();
+			this.minecraft.setScreen(new HudMenuScreen(this.parent));
+			return true;
+		}
 		int navY = card.y + 36;
 		for (Category option : Category.values()) {
 			if (mouseX >= card.x + 6 && mouseX < card.x + SIDEBAR - 6 && mouseY >= navY && mouseY < navY + 18) {
@@ -366,6 +380,11 @@ public final class ClientScreen extends ZoomScreen {
 			total += row.height();
 		}
 		return total;
+	}
+
+	private boolean overSwitch(double mouseX, double mouseY) {
+		Box card = this.card();
+		return mouseX >= card.x + 6 && mouseX < card.x + SIDEBAR - 6 && mouseY >= card.y + card.h - 19 && mouseY < card.y + card.h - 6;
 	}
 
 	private Box card() {
@@ -498,6 +517,14 @@ public final class ClientScreen extends ZoomScreen {
 						}
 						Ui.round(graphics, cx, y + 5, 10, 11, 5.0F, 0xFF000000 | SWATCHES[i]);
 					}
+					// left of the presets: any color (the full picker); filled when the color is not a preset
+					int px = sx - 18;
+					if (java.util.Arrays.stream(SWATCHES).noneMatch(sw -> sw == current)) {
+						Ui.outlineRound(graphics, px - 2, y + 3, 14, 15, 7.0F, 0xFFFFFFFF);
+						Ui.round(graphics, px, y + 5, 10, 11, 5.0F, 0xFF000000 | current);
+					} else {
+						graphics.drawString(font, "+", px + 2, y + 7, hot ? accent : Ui.MUTED, false);
+					}
 				}
 				case SLIDER -> {
 					Ui.text(graphics, Ui.medium(this.name), x + 9, y + 7, Ui.TEXT);
@@ -531,6 +558,11 @@ public final class ClientScreen extends ZoomScreen {
 				}
 				case COLORS -> {
 					int sx = x + w - 8 - SWATCHES.length * 14;
+					if (mouseX >= sx - 20 && mouseX < sx - 4) {
+						net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+						minecraft.setScreen(new ColorPickerScreen(minecraft.screen, this.name, this.color, this.setColor));
+						return true;
+					}
 					for (int i = 0; i < SWATCHES.length; i++) {
 						int cx = sx + i * 14;
 						if (mouseX >= cx - 2 && mouseX < cx + 12) {

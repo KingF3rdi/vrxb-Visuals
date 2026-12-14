@@ -39,7 +39,8 @@ public final class Widgets {
 	public static final HudWidget TOTEMS = new TotemWidget();
 	public static final HudWidget MUSIC = new MusicWidget();
 	public static final HudWidget ARMOR = new ArmorWidget();
-	public static final List<HudWidget> ALL = List.of(FPS, PING, CLOCK, MUSIC, TOTEMS, ARMOR);
+	public static final List<HudWidget> ALL = List.of(FPS, PING, CLOCK, MUSIC, TOTEMS, ARMOR,
+		MoreWidgets.KEYS, MoreWidgets.CPS, MoreWidgets.COORDS, MoreWidgets.POTIONS, MoreWidgets.COOLDOWNS);
 
 	private Widgets() {
 	}

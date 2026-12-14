@@ -13,7 +13,11 @@ public final class HudRenderer {
 
 	public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen instanceof HudEditorScreen) {
+		// the see-through menus would show the HUD right through their panels
+		boolean menu = minecraft.screen instanceof dev.itemtweaks.screen.HudMenuScreen || minecraft.screen instanceof dev.itemtweaks.screen.ClientScreen
+				|| minecraft.screen instanceof dev.itemtweaks.screen.PreviewScreen || minecraft.screen instanceof dev.itemtweaks.screen.ItemPickerScreen
+				|| minecraft.screen instanceof dev.itemtweaks.screen.ColorPickerScreen;
+		if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen instanceof HudEditorScreen || menu) {
 			return;
 		}
 		boolean debug = minecraft.getDebugOverlay().showDebugScreen();
