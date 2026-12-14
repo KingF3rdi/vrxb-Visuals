@@ -36,10 +36,16 @@ import dev.itemtweaks.music.MediaControl;
  * and settings that fold out under the module. The game and the HUD stay visible behind it.
  */
 public final class HudMenuScreen extends ZoomScreen {
-	private static final int PANEL_W = 98;
-	private static final int HEADER = 18;
-	private static final int ROW = 15;
+	// one grid for everything: panels 112 wide, 6 apart; rows 16 high; controls end 6 in from the row edge
+	private static final int PANEL_W = 112;
+	private static final int HEADER = 20;
+	private static final int ROW = 16;
 	private static final int PAD = 4;
+	private static final int GAP = 6;
+	private static final int INSET = 6;
+	private static final int INDENT = 12;
+	private static final int GROUP_GAP = 3;
+	private static final int SNAP = 6;
 	private static final int DOCK_H = 20;
 	private static final Set<String> EXPANDED = new HashSet<>();
 
@@ -74,11 +80,8 @@ public final class HudMenuScreen extends ZoomScreen {
 		ClientConfig c = ClientConfig.get();
 		this.panels.clear();
 		this.panels.add(new Panel("hud", "HUD", List.of(
-			group("Look", "Default is solid. Glassy and Liquid raise the glass. Roundness opens the corners up to the shape each widget was drawn with.",
-				cycle("Style", () -> c.hudStyle, v -> {
-					c.hudStyle = v;
-					c.glassAmount = v == 0 ? 0.0F : v == 2 ? 0.75F : 1.0F;
-				}, "Default", "Glassy", "Liquid glass"),
+			group("Look", "The HUD shows while this is open, so you see every change. Opacity: how solid backgrounds are. Glass: shading strength.",
+				cycle("Style", () -> c.hudStyle, c::setHudStyle, "Default", "Glassy", "Liquid glass"),
 				slider("Glass", () -> c.glassAmount, v -> c.glassAmount = (float) v, HudMenuScreen::percent),
 				slider("Opacity", () -> c.hudOpacity, v -> c.hudOpacity = (float) v, HudMenuScreen::percent),
 				slider("Roundness", () -> c.hudRoundness, v -> c.hudRoundness = (float) v, HudMenuScreen::percent)),
@@ -119,7 +122,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				setAction("Next song", () -> MediaControl.send(MediaControl.Action.NEXT)),
 				setAction("Previous song", () -> MediaControl.send(MediaControl.Action.PREVIOUS))),
 			module("Floating lyrics", "Each line pops up on screen as it is sung.", () -> c.floatingLyrics, v -> c.floatingLyrics = v,
-				cycle("Place", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky"),
+				cycle("Place", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky", "Floor"),
 				cycle("Font", () -> c.lyricFont, v -> c.lyricFont = v, "Clean", "Bold", "Pixel"),
 				cycle("Words", () -> c.lyricStyle, v -> c.lyricStyle = v, "Sweep", "Word by word", "Words appear"),
 				slider("Size", () -> (c.lyricSize - 0.5) / 1.0, v -> c.lyricSize = (float) (0.5 + v), ratio -> Component.literal(Math.round((0.5 + ratio) * 100) + "%")),
@@ -200,10 +203,10 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("Trail", "Sparkles behind you while you move.", () -> c.trail, v -> c.trail = v)
 		)));
 		this.panels.add(new Panel("look", "Look", List.of(
-			module("UI size", "Size of the HUD and menus. 100% looks like GUI scale 3, at any GUI scale.", () -> true, v -> { },
+			group("UI size", "Size of the HUD and menus. 100% looks like GUI scale 3, at any GUI scale.",
 				slider("Size", ClientScreen::uiSizeValue, ClientScreen::setUiSize,
 					v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%"))),
-			module("Menu opacity", "How solid the menu panels are. Lower shows more of the game.", () -> true, v -> { },
+			group("Menu opacity", "How solid the menu panels are. Lower shows more of the game.",
 				slider("Opacity", () -> (c.menuOpacity - 20) / 80.0, v -> c.menuOpacity = (int) Math.round(20 + v * 80),
 					v -> Component.literal(Math.round(20 + v * 80) + "%")))
 		)));
@@ -212,7 +215,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.PULL_OUT))),
 			action("Highlighter", "Choose items that get a colored marker in your inventory.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.HIGHLIGHT))),
-			module("Marker look", "Style and opacity of every highlighted item: solid, glow or glass.", () -> true, v -> { },
+			group("Marker look", "Style and opacity of every highlighted item: solid, glow or glass.",
 				slider("Style", () -> markerShape().ordinal() / 2.0,
 					v -> setMarkerShape(HighlightStyle.Shape.values()[(int) Math.round(v * 2)]),
 					v -> Component.literal(HighlightStyle.Shape.values()[(int) Math.round(v * 2)].name().toLowerCase(java.util.Locale.ROOT))),
@@ -260,7 +263,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		for (Panel panel : this.byOrder()) {
 			if (x + PANEL_W > this.width - 8) {
 				x = 8;
-				y += rowHeight + 8;
+				y += rowHeight + GAP;
 				rowHeight = 0;
 			}
 			if (!panel.placed) {
@@ -269,7 +272,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				// pinned from now on: expanding or collapsing another panel never moves this one
 				this.remember(panel);
 			}
-			x += PANEL_W + 6;
+			x += PANEL_W + GAP;
 			rowHeight = Math.max(rowHeight, panel.baseHeight());
 		}
 	}
@@ -302,6 +305,7 @@ public final class HudMenuScreen extends ZoomScreen {
 	@Override
 	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.nextStratum();
+		dev.itemtweaks.hud.HudRenderer.previewLook = EXPANDED.contains("Look");
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		List<Slot> slots = this.layout();
 		Slot hovered = this.slotAt(slots, mouseX, mouseY);
@@ -335,7 +339,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		int x = panel.x;
 		int y = panel.y + lift;
 		int h = panel.height();
-		Ui.surface(graphics, x, y, PANEL_W, h, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
+		Ui.surface(graphics, x, y, PANEL_W, h, 6.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
 
 		int on = 0;
 		int total = 0;
@@ -347,21 +351,21 @@ public final class HudMenuScreen extends ZoomScreen {
 				}
 			}
 		}
-		Ui.round(graphics, x + 7, y + 7, 4, 4, 2.0F, Ui.fade(accent, a));
 		Component title = Ui.bold(panel.title);
-		Ui.text(graphics, title, x + 15, y + 4, Ui.fade(Ui.TEXT, a));
-		String count = total == 0 ? "" : on + "/" + total;
-		Component countText = Ui.medium(count);
+		Ui.text(graphics, title, x + 10, y + 6, Ui.fade(Ui.TEXT, a));
 		int chevronX = x + PANEL_W - 11;
-		int countX = chevronX - 7 - Ui.width(countText);
-		if (countX >= x + 15 + Ui.width(title) + 6) {
-			Ui.text(graphics, countText, countX, y + 5, Ui.fade(Ui.MUTED, a));
+		if (total > 0) {
+			Component count = Ui.caption(on + "/" + total);
+			int countX = chevronX - 8 - Ui.width(count);
+			if (countX >= x + 10 + Ui.width(title) + 6) {
+				Ui.text(graphics, count, countX, y + 7, Ui.fade(SUBTLE, a));
+			}
 		}
-		this.chevron(graphics, chevronX, y + 8, panel.collapsed, Ui.fade(Ui.MUTED, a));
+		Ui.chevron(graphics, chevronX, y + 10, !panel.collapsed, Ui.fade(SUBTLE, a));
 		if (panel.collapsed) {
 			return;
 		}
-		Ui.round(graphics, x + 6, y + HEADER - 1, PANEL_W - 12, 1, 0.0F, Ui.fade(0x16FFFFFF, a));
+		Ui.round(graphics, x + 8, y + HEADER - 1, PANEL_W - 16, 1, 0.0F, Ui.fade(0x14FFFFFF, a));
 
 		for (Slot slot : slots) {
 			if (slot.panel != panel) {
@@ -377,39 +381,28 @@ public final class HudMenuScreen extends ZoomScreen {
 		}
 	}
 
+	private static final int SUBTLE = 0xFF8E93A0;
+	private static final int LABEL = 0xFFB9BEC9;
+
 	private void renderModule(GuiGraphics graphics, Slot slot, int y, boolean hot, float a, int accent) {
 		Module module = slot.module;
 		int x = slot.x;
 		int w = slot.w;
-		int h = slot.h - 1;
-		if (module.on == null) {
-			Ui.round(graphics, x, y, w, h, 4.0F, Ui.fade(hot ? 0x1CFFFFFF : 0x0AFFFFFF, a));
-			Ui.text(graphics, Ui.medium(module.name), x + 7, y + 3, Ui.fade(Ui.TEXT, a));
-			if (module.settings.isEmpty()) {
-				Ui.text(graphics, Ui.medium("\u203a"), x + w - 9, y + 3, Ui.fade(hot ? accent : Ui.MUTED, a));
-			} else {
-				boolean open = EXPANDED.contains(module.key());
-				int color = Ui.fade(open ? accent : 0x90FFFFFF, a);
-				for (int i = 0; i < 3; i++) {
-					Ui.dot(graphics, x + w - 11 + i * 2.5F, y + h / 2.0F, 0.75F, color);
-				}
-			}
-			return;
+		boolean toggle = module.on != null;
+		boolean enabled = toggle && module.on.getAsBoolean();
+		boolean open = !module.settings.isEmpty() && EXPANDED.contains(module.key());
+		if (hot || open) {
+			Ui.round(graphics, x, y, w, ROW, 4.0F, Ui.fade(hot ? 0x14FFFFFF : 0x0AFFFFFF, a));
 		}
-		boolean enabled = module.on.getAsBoolean();
-		if (enabled) {
-			Ui.round(graphics, x, y, w, h, 4.0F, Ui.fade(Ui.withAlpha(accent, hot ? 0x40 : 0x2A), a));
-			Ui.round(graphics, x + 2, y + 4, 2, h - 8, 1.0F, Ui.fade(accent, a));
-		} else if (hot) {
-			Ui.round(graphics, x, y, w, h, 4.0F, Ui.fade(0x14FFFFFF, a));
+		Ui.text(graphics, Ui.medium(module.name), x + INSET, y + 4, Ui.fade(!toggle || enabled ? Ui.TEXT : SUBTLE, a));
+		int right = x + w - INSET;
+		if (toggle) {
+			Ui.toggle(graphics, right - 12, y + 4, enabled, accent, a);
+			right -= 18;
 		}
-		Ui.text(graphics, Ui.medium(module.name), x + 7, y + 3, Ui.fade(enabled ? Ui.TEXT : Ui.MUTED, a));
-		if (!module.settings.isEmpty()) {
-			boolean open = EXPANDED.contains(module.key());
-			int color = Ui.fade(open ? accent : 0x90FFFFFF, a);
-			for (int i = 0; i < 3; i++) {
-				Ui.dot(graphics, x + w - 11 + i * 2.5F, y + h / 2.0F, 0.75F, color);
-			}
+		if (!module.settings.isEmpty() || !toggle) {
+			boolean down = open;
+			Ui.chevron(graphics, right - 2, y + 8, down, Ui.fade(open || (hot && !toggle) ? accent : SUBTLE, a));
 		}
 	}
 
@@ -417,70 +410,63 @@ public final class HudMenuScreen extends ZoomScreen {
 		Setting setting = slot.setting;
 		int x = slot.x;
 		int w = slot.w;
+		int left = x + INDENT;
+		int right = x + w - INSET;
 		if (slot.first) {
-			Ui.round(graphics, x, y - 1, w, slot.groupHeight + 1, 4.0F, Ui.fade(0xF012141A, a));
+			Ui.round(graphics, x + INSET, y + 1, 1, slot.groupHeight - 2, 0.0F, Ui.fade(Ui.withAlpha(accent, 0x60), a));
 		}
+		int label = Ui.fade(hot ? Ui.TEXT : LABEL, a);
 		switch (setting.kind) {
 			case TOGGLE -> {
-				boolean value = setting.bool.getAsBoolean();
-				Ui.small(graphics, this.font, setting.name, x + 8, y + 3.5F, 0.72F, Ui.fade(hot ? Ui.TEXT : 0xFFC4C8D2, a));
-				int sx = x + w - 20;
-				Ui.round(graphics, sx, y + 3, 14, 7, 3.5F, Ui.fade(value ? accent : 0x40FFFFFF, a));
-				Ui.dot(graphics, value ? sx + 10.5F : sx + 3.5F, y + 6.5F, 2.5F, Ui.fade(value ? 0xFF0B0D12 : 0xFFE6E8EE, a));
+				Ui.text(graphics, Ui.fit(Ui::caption, setting.name, right - 16 - left), left, y + 4, label);
+				Ui.toggle(graphics, right - 12, y + 4, setting.bool.getAsBoolean(), accent, a);
 			}
 			case ACTION -> {
-				String action = setting.valueLabel == null ? setting.name : setting.name + ": " + setting.valueLabel.get();
-				Ui.small(graphics, this.font, Ui.fit(this.font, action, Math.round((w - 18) / 0.72F)), x + 8, y + 3.5F, 0.72F, Ui.fade(hot ? accent : 0xFFC4C8D2, a));
-				Ui.small(graphics, this.font, "\u203a", x + w - 10, y + 3, 0.8F, Ui.fade(hot ? accent : Ui.MUTED, a));
+				if (setting.valueLabel == null) {
+					Ui.text(graphics, Ui.fit(Ui::caption, setting.name, right - 8 - left), left, y + 4, Ui.fade(hot ? accent : LABEL, a));
+					Ui.chevron(graphics, right - 2, y + 7.5F, false, Ui.fade(hot ? accent : SUBTLE, a));
+				} else {
+					Component value = Ui.caption(setting.valueLabel.get());
+					int valueW = Ui.width(value);
+					Ui.text(graphics, Ui.fit(Ui::caption, setting.name, right - valueW - 6 - left), left, y + 4, label);
+					Ui.text(graphics, value, right - valueW, y + 4, Ui.fade(hot ? accent : Ui.TEXT, a));
+				}
 			}
 			case COLORS -> {
+				Ui.text(graphics, Ui.caption(setting.name), left, y + 3, label);
 				int current = setting.color.getAsInt() & 0xFFFFFF;
 				int[] swatches = ClientScreen.SWATCHES;
-				int labelW = setting.labelWidth();
-				if (labelW > 0) {
-					Ui.small(graphics, this.font, setting.name, x + 8, y + 3.5F, 0.72F, Ui.fade(0xFFC4C8D2, a));
-				}
-				int step = (w - 12 - labelW) / (swatches.length + 1);
-				for (int i = 0; i < swatches.length; i++) {
-					int cx = x + 6 + labelW + i * step + (step - 7) / 2;
-					if (swatches[i] == current) {
-						Ui.outlineRound(graphics, cx - 2, y + 1, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
+				float step = (right - left) / (float) (swatches.length + 1);
+				int sy = y + 13;
+				for (int i = 0; i <= swatches.length; i++) {
+					int cx = Math.round(left + i * step + (step - 7) / 2.0F);
+					boolean custom = i == swatches.length;
+					boolean isCustomColor = java.util.Arrays.stream(swatches).noneMatch(sw -> sw == current);
+					if (custom && !isCustomColor) {
+						// the last slot opens the full color picker
+						Ui.outlineRound(graphics, cx, sy, 7, 7, 3.5F, Ui.fade(0x80FFFFFF, a));
+						Ui.round(graphics, cx + 3, sy + 2, 1, 3, 0.0F, Ui.fade(0xC0FFFFFF, a));
+						Ui.round(graphics, cx + 2, sy + 3, 3, 1, 0.0F, Ui.fade(0xC0FFFFFF, a));
+						continue;
 					}
-					Ui.round(graphics, cx, y + 3, 7, 7, 3.5F, Ui.fade(0xFF000000 | swatches[i], a));
-				}
-				// the last slot opens the full color picker; it shows the color when it is not one of the presets
-				int px = x + 6 + labelW + swatches.length * step + (step - 7) / 2;
-				boolean custom = java.util.Arrays.stream(swatches).noneMatch(sw -> sw == current);
-				if (custom) {
-					Ui.outlineRound(graphics, px - 2, y + 1, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
-					Ui.round(graphics, px, y + 3, 7, 7, 3.5F, Ui.fade(0xFF000000 | current, a));
-				} else {
-					Ui.small(graphics, this.font, "+", px + 1, y + 2.5F, 0.9F, Ui.fade(0xFFC4C8D2, a));
+					int color = custom ? current : swatches[i];
+					if (color == current) {
+						Ui.outlineRound(graphics, cx - 2, sy - 2, 11, 11, 5.5F, Ui.fade(0xFFFFFFFF, a));
+					}
+					Ui.round(graphics, cx, sy, 7, 7, 3.5F, Ui.fade(0xFF000000 | color, a));
 				}
 			}
 			case SLIDER -> {
 				double value = setting.value.getAsDouble();
-				Ui.small(graphics, this.font, setting.name, x + 8, y + 3, 0.72F, Ui.fade(0xFFC4C8D2, a));
-				String label = setting.label.apply(value).getString();
-				Ui.small(graphics, this.font, label, x + w - 8 - this.font.width(label) * 0.72F, y + 3, 0.72F, Ui.fade(Ui.TEXT, a));
-				int trackX = x + 8;
-				int trackW = w - 16;
+				Component valueText = Ui.caption(setting.label.apply(value).getString());
+				int valueW = Ui.width(valueText);
+				Ui.text(graphics, Ui.fit(Ui::caption, setting.name, right - valueW - 6 - left), left, y + 3, label);
+				Ui.text(graphics, valueText, right - valueW, y + 3, Ui.fade(Ui.TEXT, a));
+				int trackW = right - left;
 				float ratio = (float) Mth.clamp(value, 0.0, 1.0);
-				Ui.round(graphics, trackX, y + 12, trackW, 3, 1.5F, Ui.fade(0x30FFFFFF, a));
-				Ui.round(graphics, trackX, y + 12, Math.round(trackW * ratio), 3, 1.5F, Ui.fade(accent, a));
-				Ui.dot(graphics, trackX + trackW * ratio, y + 13.5F, 3.0F, Ui.fade(0xFFF5F6FA, a));
-			}
-		}
-	}
-
-	private void chevron(GuiGraphics graphics, int cx, int cy, boolean collapsed, int color) {
-		for (int i = 0; i < 3; i++) {
-			if (collapsed) {
-				Ui.round(graphics, cx - 1 + i, cy - 3 + i, 1, 1, 0.0F, color);
-				Ui.round(graphics, cx - 1 + i, cy + 3 - i, 1, 1, 0.0F, color);
-			} else {
-				Ui.round(graphics, cx - 3 + i, cy - 1 + i, 1, 1, 0.0F, color);
-				Ui.round(graphics, cx + 3 - i, cy - 1 + i, 1, 1, 0.0F, color);
+				Ui.round(graphics, left, y + 15, trackW, 2, 1.0F, Ui.fade(0x2EFFFFFF, a));
+				Ui.round(graphics, left, y + 15, Math.round(trackW * ratio), 2, 1.0F, Ui.fade(accent, a));
+				Ui.dot(graphics, left + trackW * ratio, y + 16, hot ? 3.5F : 3.0F, Ui.fade(0xFFF5F6FA, a));
 			}
 		}
 	}
@@ -581,7 +567,7 @@ public final class HudMenuScreen extends ZoomScreen {
 						slots.add(slot);
 						y += setting.height();
 					}
-					y += 2;
+					y += GROUP_GAP;
 				}
 			}
 		}
@@ -657,8 +643,10 @@ public final class HudMenuScreen extends ZoomScreen {
 		Module module = slot.module;
 		if (slot.setting == null) {
 			boolean hasSettings = !module.settings.isEmpty();
-			boolean onDots = mouseX >= slot.x + slot.w - 14;
-			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hasSettings && onDots)) {
+			// the chevron sits left of the switch; give it a 12-wide target
+			int chevronX = slot.x + slot.w - INSET - 20;
+			boolean onChevron = module.on != null && mouseX >= chevronX - 6 && mouseX < chevronX + 6;
+			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hasSettings && onChevron)) {
 				if (hasSettings && !EXPANDED.remove(module.key())) {
 					EXPANDED.add(module.key());
 				}
@@ -673,18 +661,25 @@ public final class HudMenuScreen extends ZoomScreen {
 			}
 			return true;
 		}
+		Setting setting = slot.setting;
 		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && setting.back != null) {
+				setting.back.run();
+			}
 			return true;
 		}
-		Setting setting = slot.setting;
 		switch (setting.kind) {
 			case TOGGLE -> setting.setBool.accept(!setting.bool.getAsBoolean());
 			case ACTION -> setting.run.run();
 			case COLORS -> {
+				// same cells as renderSetting: the swatch row under the label, from the indent to the inset
 				int[] swatches = ClientScreen.SWATCHES;
-				int labelW = setting.labelWidth();
-				int step = (slot.w - 12 - labelW) / (swatches.length + 1);
-				int index = (int) Math.floor((mouseX - slot.x - 6 - labelW) / step);
+				int left = slot.x + INDENT;
+				float step = (slot.w - INDENT - INSET) / (float) (swatches.length + 1);
+				int index = (int) Math.floor((mouseX - left) / step);
+				if (mouseY < slot.y + 10) {
+					return true;
+				}
 				if (index >= 0 && index < swatches.length) {
 					setting.setColor.accept(swatches[index]);
 				} else if (index == swatches.length) {
@@ -701,8 +696,8 @@ public final class HudMenuScreen extends ZoomScreen {
 
 	private void dragSlider(double mouseX) {
 		Slot slot = this.slider;
-		int trackX = slot.x + 8;
-		int trackW = slot.w - 16;
+		int trackX = slot.x + INDENT;
+		int trackW = slot.w - INDENT - INSET;
 		slot.setting.setValue.accept(Mth.clamp((mouseX - trackX) / trackW, 0.0, 1.0));
 	}
 
@@ -713,8 +708,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				this.moved = true;
 			}
 			if (this.moved) {
-				this.dragging.x = (int) event.x() - this.grabX;
-				this.dragging.y = (int) event.y() - this.grabY;
+				this.snap(this.dragging, (int) event.x() - this.grabX, (int) event.y() - this.grabY);
 			}
 			return true;
 		}
@@ -724,6 +718,44 @@ public final class HudMenuScreen extends ZoomScreen {
 			return true;
 		}
 		return super.dragged(event, deltaX, deltaY);
+	}
+
+	/** Moves a dragged panel, snapping to the screen margin and to other panels' edges on the GAP grid. */
+	private void snap(Panel panel, int x, int y) {
+		int bestX = SNAP;
+		int bestY = SNAP;
+		int snappedX = x;
+		int snappedY = y;
+		List<int[]> xs = new ArrayList<>();
+		List<int[]> ys = new ArrayList<>();
+		xs.add(new int[] {8});
+		xs.add(new int[] {this.width - 8 - PANEL_W});
+		ys.add(new int[] {8});
+		for (Panel other : this.panels) {
+			if (other == panel) {
+				continue;
+			}
+			xs.add(new int[] {other.x, other.x + PANEL_W + GAP, other.x - PANEL_W - GAP});
+			ys.add(new int[] {other.y, other.y + other.height() + GAP});
+		}
+		for (int[] options : xs) {
+			for (int option : options) {
+				if (Math.abs(option - x) < bestX) {
+					bestX = Math.abs(option - x);
+					snappedX = option;
+				}
+			}
+		}
+		for (int[] options : ys) {
+			for (int option : options) {
+				if (Math.abs(option - y) < bestY) {
+					bestY = Math.abs(option - y);
+					snappedY = option;
+				}
+			}
+		}
+		panel.x = snappedX;
+		panel.y = snappedY;
 	}
 
 	@Override
@@ -772,6 +804,7 @@ public final class HudMenuScreen extends ZoomScreen {
 
 	@Override
 	public void removed() {
+		dev.itemtweaks.hud.HudRenderer.previewLook = false;
 		ClientConfig.save();
 		ModConfig.save();
 		super.removed();
@@ -780,6 +813,11 @@ public final class HudMenuScreen extends ZoomScreen {
 	@Override
 	public boolean isPauseScreen() {
 		return false;
+	}
+
+	/** For the screenshot harness: opens these modules' settings. */
+	public static void expand(String... names) {
+		EXPANDED.addAll(List.of(names));
 	}
 
 	public Screen parent() {
@@ -827,6 +865,10 @@ public final class HudMenuScreen extends ZoomScreen {
 	}
 
 	static float menuOpacity() {
+		// solid while the HUD is shown behind the menu for the look preview, so it does not show through the panels
+		if (dev.itemtweaks.hud.HudRenderer.previewLook) {
+			return 1.0F;
+		}
 		return Mth.clamp(ClientConfig.get().menuOpacity / 100.0F, 0.2F, 1.0F);
 	}
 
@@ -845,6 +887,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		Setting setting = new Setting(Kind.ACTION, name);
 		setting.valueLabel = () -> options[Math.floorMod(getter.getAsInt(), options.length)];
 		setting.run = () -> setter.accept(Math.floorMod(getter.getAsInt() + 1, options.length));
+		setting.back = () -> setter.accept(Math.floorMod(getter.getAsInt() - 1, options.length));
 		return setting;
 	}
 
@@ -892,6 +935,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		BooleanSupplier bool;
 		Consumer<Boolean> setBool;
 		Runnable run;
+		Runnable back;
 		Supplier<String> valueLabel;
 		IntSupplier color;
 		IntConsumer setColor;
@@ -904,16 +948,11 @@ public final class HudMenuScreen extends ZoomScreen {
 			this.name = name;
 		}
 
-		/** Room for the name in front of the swatches; the plain "Color" row has none. */
-		int labelWidth() {
-			return this.name.equals("Color") ? 0 : 44;
-		}
-
 		int height() {
 			return switch (this.kind) {
-				case SLIDER -> 19;
-				case COLORS -> 14;
-				default -> 13;
+				case SLIDER -> 22;
+				case COLORS -> 23;
+				default -> 14;
 			};
 		}
 	}
@@ -949,7 +988,7 @@ public final class HudMenuScreen extends ZoomScreen {
 					for (Setting setting : module.settings) {
 						h += setting.height();
 					}
-					h += 2;
+					h += GROUP_GAP;
 				}
 			}
 			return h + PAD;

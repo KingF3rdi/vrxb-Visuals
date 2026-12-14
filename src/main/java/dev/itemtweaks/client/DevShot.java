@@ -102,6 +102,7 @@ public final class DevShot {
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			HudMenuScreen.expand("Outlines", "Clock", "Look");
 			mc.setScreen(new HudMenuScreen(null));
 		}, 240));
 		// the same view with one cost removed at a time, to see where frames go

@@ -46,7 +46,8 @@ public final class Nametags {
 			return false;
 		}
 		Vec3 attachment = state.nameTagAttachment != null ? state.nameTagAttachment : new Vec3(0.0, state.boundingBoxHeight + 0.5, 0.0);
-		Vec3 position = new Vec3(state.x, state.y, state.z).add(attachment).add(0.0, 0.25, 0.0);
+		// vanilla draws the name just under the attachment point; the tag sits at the same spot
+		Vec3 position = new Vec3(state.x, state.y, state.z).add(attachment);
 		frame.add(new Entry(state.id, position, state.distanceToCameraSq, state.isDiscrete, state.scoreText));
 		return true;
 	}
@@ -84,7 +85,7 @@ public final class Nametags {
 		List<Entry> entries = new ArrayList<>(frame);
 		if (config.nametagOwn && !minecraft.options.getCameraType().isFirstPerson() && entries.stream().noneMatch(entry -> entry.id == minecraft.player.getId())) {
 			float partial = deltaTracker.getGameTimeDeltaPartialTick(false);
-			Vec3 own = minecraft.player.getPosition(partial).add(0.0, minecraft.player.getBbHeight() + 0.75, 0.0);
+			Vec3 own = minecraft.player.getPosition(partial).add(0.0, minecraft.player.getBbHeight() + 0.5, 0.0);
 			Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
 			entries.add(new Entry(minecraft.player.getId(), own, own.distanceToSqr(camera), minecraft.player.isDiscrete(), null));
 		}
@@ -97,19 +98,32 @@ public final class Nametags {
 			if (screen == null) {
 				continue;
 			}
-			// perspective like a real nametag: full size up to 6 blocks, then shrinking with depth (screen[2])
-			float scale = Mth.clamp(6.0F / Math.max(screen[2], 0.1F), 0.3F, 1.0F);
+			// like vanilla: behind a block a sneaking player's tag is hidden, anyone else's shows faded through it
+			boolean blocked = blocked(minecraft, player, entry.position);
+			if (blocked && entry.discrete) {
+				continue;
+			}
+			// like vanilla: one font pixel is 0.025 blocks in the world, so the tag grows up close and shrinks far away
+			float scale = 0.025F * Projection.pixelsPerBlock(screen[2], zoomH);
+			if (scale < 0.08F) {
+				continue;
+			}
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(Projection.snap(screen[0]), Projection.snap(screen[1]));
 			graphics.pose().scale(scale, scale);
-			drawTag(graphics, minecraft.font, player, entry, config);
+			drawTag(graphics, minecraft.font, player, entry, config, blocked ? 0.4F : 1.0F);
 			graphics.pose().popMatrix();
 			graphics.nextStratum();
 		}
 	}
 
-	private static void drawTag(GuiGraphics graphics, Font font, Player player, Entry entry, ClientConfig config) {
-		float alpha = entry.discrete ? 0.55F : 1.0F;
+	private static boolean blocked(Minecraft minecraft, Player player, Vec3 tag) {
+		Vec3 eye = minecraft.gameRenderer.getMainCamera().position();
+		return minecraft.level.clip(new net.minecraft.world.level.ClipContext(eye, tag, net.minecraft.world.level.ClipContext.Block.VISUAL,
+				net.minecraft.world.level.ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.BLOCK;
+	}
+
+	private static void drawTag(GuiGraphics graphics, Font font, Player player, Entry entry, ClientConfig config, float alpha) {
 		Component name = player.getDisplayName();
 		int nameW = font.width(name);
 		boolean badge = config.nametagBadge && Peers.wears(player);
@@ -125,7 +139,7 @@ public final class Nametags {
 
 		int total = (badge ? badgeW + 2 : 0) + mainW;
 		int x = -total / 2;
-		int y = -height - (below ? 12 : 0);
+		int y = -2 - (below ? 12 : 0);
 
 		if (badge) {
 			int accent = 0xFF000000 | (config.accent & 0xFFFFFF);

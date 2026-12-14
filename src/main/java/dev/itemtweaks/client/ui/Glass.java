@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.util.Mth;
 import org.joml.Matrix3x2f;
 import net.minecraft.resources.Identifier;
 
@@ -84,10 +85,16 @@ public final class Glass {
 	}
 
 	public static void body(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int argb, int s, boolean lit) {
+		body(graphics, px, py, pw, ph, radius, argb, s, lit, 1.0F);
+	}
+
+	/** strength scales the shadow and the rim light; the body tint follows argb. */
+	public static void body(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int argb, int s, boolean lit, float strength) {
 		if (pw <= 0 || ph <= 0) {
 			return;
 		}
 		int alpha = argb >>> 24;
+		int shade = Math.round(Math.max(alpha, 0x60) * Mth.clamp(strength, 0.0F, 1.0F));
 		int r = corner(radius, pw, ph);
 		if (shadow == null) {
 			shadow = make("shadow", ST, Glass::paintShadow);
@@ -96,10 +103,10 @@ public final class Glass {
 			light = make("light", T, Glass::paintLight);
 		}
 		int m = Math.max(2, Math.round(r * SM / (float) R));
-		nine(graphics, shadow, px - m, py - m + s, pw + m * 2, ph + m * 2, r + m, ST, R + SM, Math.round(0x90 * alpha / 255.0F) << 24);
+		nine(graphics, shadow, px - m, py - m + s, pw + m * 2, ph + m * 2, r + m, ST, R + SM, Math.round(0x90 * shade / 255.0F) << 24);
 		fill(graphics, px, py, pw, ph, r, Ui.withAlpha(argb, Math.round(alpha * 0.62F)));
 		if (lit) {
-			nine(graphics, light, px, py, pw, ph, r, T, R, Ui.withAlpha(0xFFFFFF, alpha));
+			nine(graphics, light, px, py, pw, ph, r, T, R, Ui.withAlpha(0xFFFFFF, shade));
 		}
 	}
 

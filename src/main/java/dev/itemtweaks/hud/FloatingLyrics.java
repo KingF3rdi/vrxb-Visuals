@@ -30,7 +30,8 @@ public final class FloatingLyrics {
 	public static final int SCREEN = 0;
 	public static final int WORLD = 1;
 	public static final int SKY = 2;
-	public static final String[] MODES = {"On screen", "Pinned in world", "On the sky"};
+	public static final int FLOOR = 3;
+	public static final String[] MODES = {"On screen", "Pinned in world", "On the sky", "On the floor"};
 	private static final long FADE_IN = 260L;
 	private static final long FADE_OUT = 520L;
 	private static final double SKY_DISTANCE = 400.0;
@@ -102,8 +103,8 @@ public final class FloatingLyrics {
 				continue;
 			}
 			float alpha = Math.min(in, out);
-			if (alpha < 0.04F) {
-				continue;
+			if (alpha < 0.04F || floating.floor) {
+				continue; // floor lines are drawn in the world pass (renderWorld)
 			}
 			float progress = floating.diesAt >= 0 ? 1.0F : lyrics.progress(floating.index, track.positionNow(), track.durationMs());
 			int textW = font.width(styler.apply(floating.text));
@@ -138,6 +139,19 @@ public final class FloatingLyrics {
 
 	private static void spawn(Minecraft minecraft, int mode, int index, String text, long now) {
 		Camera camera = minecraft.gameRenderer.getMainCamera();
+		if (mode == FLOOR && minecraft.level != null) {
+			float yaw = camera.yRot() + (RANDOM.nextFloat() - 0.5F) * 24.0F;
+			Vec3 ahead = camera.position().add(Vec3.directionFromRotation(0.0F, yaw).scale(3.5 + RANDOM.nextDouble() * 1.5));
+			// lies on the first surface under that spot, so it stays put on the ground while you look around
+			net.minecraft.world.phys.BlockHitResult ground = minecraft.level.clip(new net.minecraft.world.level.ClipContext(ahead, ahead.add(0.0, -8.0, 0.0),
+					net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.ANY, minecraft.player));
+			Vec3 at = ground.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? ahead.add(0.0, -1.6, 0.0) : ground.getLocation();
+			Floating floating = new Floating(index, text, at.add(0.0, 0.03, 0.0), false, now);
+			floating.floor = true;
+			floating.yaw = camera.yRot();
+			lines.add(floating);
+			return;
+		}
 		if (mode == WORLD || mode == SKY) {
 			float yaw = camera.yRot();
 			float offset = 0.0F;
@@ -175,6 +189,53 @@ public final class FloatingLyrics {
 		lines.add(new Floating(index, text, x, y, now));
 	}
 
+	/** Floor lines: real text in the world, flat on the ground, the sung part in the accent color. */
+	public static void renderWorld(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context) {
+		if (lines.isEmpty() || context.consumers() == null) {
+			return;
+		}
+		Minecraft minecraft = Minecraft.getInstance();
+		ClientConfig config = ClientConfig.get();
+		Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
+		long now = System.currentTimeMillis();
+		Track track = Music.track();
+		Lyrics lyrics = Music.lyrics();
+		Font font = minecraft.font;
+		float size = 0.05F * config.lyricSize;
+		for (Floating floating : lines) {
+			if (!floating.floor) {
+				continue;
+			}
+			float in = Mth.clamp((now - floating.bornAt) / (float) FADE_IN, 0.0F, 1.0F);
+			float out = floating.diesAt < 0 ? 1.0F : 1.0F - Mth.clamp((now - floating.diesAt) / (float) FADE_OUT, 0.0F, 1.0F);
+			float alpha = Math.min(in, out);
+			if (alpha < 0.1F) {
+				continue;
+			}
+			float progress = floating.diesAt >= 0 ? 1.0F : lyrics.progress(floating.index, track.positionNow(), track.durationMs());
+			float yaw = (float) Math.toRadians(floating.yaw);
+			// x runs to your right, text "down" runs back toward you, the text face looks up
+			float rx = -Mth.cos(yaw);
+			float rz = -Mth.sin(yaw);
+			float fx = -Mth.sin(yaw);
+			float fz = Mth.cos(yaw);
+			Vec3 d = floating.world.subtract(camera);
+			org.joml.Matrix4f matrix = new org.joml.Matrix4f(context.matrices().last().pose()).mul(new org.joml.Matrix4f(
+				rx * size, 0.0F, rz * size, 0.0F,
+				-fx * size, 0.0F, -fz * size, 0.0F,
+				0.0F, size, 0.0F, 0.0F,
+				(float) d.x, (float) d.y, (float) d.z, 1.0F));
+			int sung = Math.round(floating.text.length() * Mth.clamp(progress, 0.0F, 1.0F));
+			String done = floating.text.substring(0, sung);
+			String rest = floating.text.substring(sung);
+			float x = -font.width(floating.text) / 2.0F;
+			float y = -4.0F - (1.0F - in) * 4.0F;
+			int a = Math.round(alpha * 255) << 24;
+			font.drawInBatch(done, x, y, a | (Widgets.accent() & 0xFFFFFF), true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
+			font.drawInBatch(rest, x + font.width(done), y, a | 0xF5F6FA, true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
+		}
+	}
+
 	private static void fadeAll(long now) {
 		for (Floating floating : lines) {
 			if (floating.diesAt < 0) {
@@ -193,6 +254,9 @@ public final class FloatingLyrics {
 		final boolean sky;
 		final long bornAt;
 		long diesAt = -1L;
+		/** Lies flat on the ground at {@link #world}, facing the way you looked (yaw) when it appeared. */
+		boolean floor;
+		float yaw;
 
 		Floating(int index, String text, float x, float y, long bornAt) {
 			this.index = index;

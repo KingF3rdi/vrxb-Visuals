@@ -50,11 +50,21 @@ public final class ClientConfig {
 	public boolean armorWarn = true;
 
 	public boolean hudGlass = true;
-	public float hudOpacity = 0.40F;
+	/** How solid the HUD backgrounds are, in every style. */
+	public float hudOpacity = 0.45F;
 	/** 0 solid, 1 frosted glass, 2 liquid glass. */
 	public int hudStyle = 2;
-	/** 0 is fully solid, 1 is fully see-through. */
+	/** Strength of the glass shading (shadow, rim light); 0 is a flat background. */
 	public float glassAmount = 0.82F;
+	/** Bumped when the meaning of the look settings changes, so old values are migrated once. */
+	public int hudLookVersion = 0;
+
+	/** Picks a HUD style with the background and glass that suit it; the sliders fine-tune from there. */
+	public void setHudStyle(int style) {
+		this.hudStyle = style;
+		this.glassAmount = style == 0 ? 0.0F : style == 2 ? 0.82F : 1.0F;
+		this.hudOpacity = style == 0 ? 0.95F : 0.45F;
+	}
 	/** 0 is square, 1 is the round corner each shape was drawn with. */
 	public float hudRoundness = 0.7F;
 	public boolean chatAvoid = true;
@@ -177,6 +187,8 @@ public final class ClientConfig {
 	public Map<String, float[]> anchors = new LinkedHashMap<>();
 	/** Menu panel id to {x, y, collapsed}. */
 	public Map<String, int[]> panels = new LinkedHashMap<>();
+	/** Bumped when the menu grid changes, so panel spots saved on the old grid are dropped once. */
+	public int menuLayout = 0;
 
 	public static ClientConfig get() {
 		return current;
@@ -212,27 +224,24 @@ public final class ClientConfig {
 			if (current.anchors == null) {
 				current.anchors = new LinkedHashMap<>();
 			}
-			if (current.panels == null) {
+			if (current.panels == null || current.menuLayout < 2) {
 				current.panels = new LinkedHashMap<>();
+				current.menuLayout = 2;
 			}
 			current.time = Math.floorMod(current.time, 24000);
 			current.hudOpacity = clamp01(current.hudOpacity);
 			current.hudStyle = Math.floorMod(current.hudStyle, 3);
 			current.glassAmount = clamp01(current.glassAmount);
 			current.hudRoundness = clamp01(current.hudRoundness);
-			if (current.hudStyle == 0 && current.glassAmount == 0.0F) {
-				current.hudStyle = 2;
-				current.glassAmount = 0.82F;
-				if (current.hudRoundness == 0.0F) {
-					current.hudRoundness = 0.7F;
+			if (current.hudLookVersion < 2) {
+				// older builds: opacity only counted for glass styles; keep the look they had
+				if (current.hudStyle == 0 && current.glassAmount == 0.0F) {
+					current.hudStyle = 2;
+					current.glassAmount = 0.82F;
 				}
+				current.hudOpacity = current.hudStyle == 0 ? 0.95F : current.hudStyle == 2 ? 0.45F : Math.max(0.4F, current.hudOpacity);
 			}
-			if (current.hudStyle == 1 && current.glassAmount == 0.0F) {
-				current.glassAmount = 1.0F;
-			}
-			if (current.hudStyle == 2 && current.glassAmount == 0.0F) {
-				current.glassAmount = 0.82F;
-			}
+			current.hudLookVersion = 2;
 			current.lyricSize = Math.max(0.5F, Math.min(1.5F, current.lyricSize));
 			if (current.shieldOpacity > 1.0F) {
 				current.shieldOpacity /= 100.0F; // older builds stored percent

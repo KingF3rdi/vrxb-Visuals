@@ -8,6 +8,9 @@ import dev.itemtweaks.client.ui.Ui;
 
 /** Draws the HUD widgets in vrxb's own UI size (Ui.zoom), so they look the same at every GUI scale. */
 public final class HudRenderer {
+	/** Set by the menus while the HUD look settings are open. */
+	public static boolean previewLook;
+
 	private HudRenderer() {
 	}
 
@@ -17,7 +20,8 @@ public final class HudRenderer {
 		boolean menu = minecraft.screen instanceof dev.itemtweaks.screen.HudMenuScreen || minecraft.screen instanceof dev.itemtweaks.screen.ClientScreen
 				|| minecraft.screen instanceof dev.itemtweaks.screen.PreviewScreen || minecraft.screen instanceof dev.itemtweaks.screen.ItemPickerScreen
 				|| minecraft.screen instanceof dev.itemtweaks.screen.ColorPickerScreen;
-		if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen instanceof HudEditorScreen || menu) {
+		// ...except while the look settings are open, so every change shows live
+		if (minecraft.player == null || minecraft.options.hideGui || minecraft.screen instanceof HudEditorScreen || (menu && !previewLook)) {
 			return;
 		}
 		boolean debug = minecraft.getDebugOverlay().showDebugScreen();

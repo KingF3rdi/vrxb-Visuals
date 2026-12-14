@@ -27,6 +27,7 @@ public final class Ui {
 	private static final FontDescription[] MEDIUM = new FontDescription[4];
 	private static final FontDescription[] LYRIC = new FontDescription[4];
 	private static final FontDescription[] CLEAN = new FontDescription[4];
+	private static final FontDescription[] SMALL = new FontDescription[4];
 
 	static {
 		for (int i = 0; i < 4; i++) {
@@ -34,6 +35,7 @@ public final class Ui {
 			MEDIUM[i] = new FontDescription.Resource(ItemTweaks.id("medium_" + (i + 1)));
 			LYRIC[i] = new FontDescription.Resource(ItemTweaks.id("lyric_" + (i + 1)));
 			CLEAN[i] = new FontDescription.Resource(ItemTweaks.id("clean_" + (i + 1)));
+			SMALL[i] = new FontDescription.Resource(ItemTweaks.id("small_" + (i + 1)));
 		}
 	}
 
@@ -61,6 +63,12 @@ public final class Ui {
 
 	public static MutableComponent medium(String text) {
 		FontDescription font = MEDIUM[Mth.clamp(scale(), 1, 4) - 1];
+		return Component.literal(text).withStyle(style -> style.withFont(font));
+	}
+
+	/** The menu font one step smaller, for setting labels and values. */
+	public static MutableComponent caption(String text) {
+		FontDescription font = SMALL[Mth.clamp(scale(), 1, 4) - 1];
 		return Component.literal(text).withStyle(style -> style.withFont(font));
 	}
 
@@ -150,13 +158,14 @@ public final class Ui {
 		dev.itemtweaks.config.ClientConfig config = dev.itemtweaks.config.ClientConfig.get();
 		float usedRadius = corner(radius, width, height);
 		int s = scale();
-		if (config.hudStyle == 0) {
+		if (config.hudStyle == 0 && config.glassAmount <= 0.01F) {
 			physicalRound(graphics, x * s, y * s, width * s, height * s, usedRadius * s, argb, s);
 			return;
 		}
-		// frosted: shadow and tinted body; liquid adds the rim light and gloss (textures, one element each, see Glass)
+		// frosted: shadow and tinted body; liquid adds the rim light and gloss (textures, one element each, see Glass).
+		// The Glass slider sets how strong the shadow and rim light are.
 		begin(graphics, s);
-		Glass.body(graphics, x * s, y * s, width * s, height * s, usedRadius * s, argb, s, config.hudStyle == 2);
+		Glass.body(graphics, x * s, y * s, width * s, height * s, usedRadius * s, argb, s, config.hudStyle == 2, config.glassAmount);
 		graphics.pose().popMatrix();
 	}
 
@@ -234,6 +243,30 @@ public final class Ui {
 		graphics.pose().popMatrix();
 	}
 
+	/** A thin chevron centered on (cx, cy), pointing down or right, drawn in physical pixels. */
+	public static void chevron(GuiGraphics graphics, float cx, float cy, boolean down, int color) {
+		int s = scale();
+		int t = Math.max(1, Math.round(s * 0.67F));
+		int r = Math.max(2, Math.round(2.2F * s));
+		int px = Math.round(cx * s) - t / 2;
+		int py = Math.round(cy * s) - t / 2;
+		begin(graphics, s);
+		if (down) {
+			line(graphics, px - r, py - r / 2, px, py + r / 2, t, color);
+			line(graphics, px, py + r / 2, px + r, py - r / 2, t, color);
+		} else {
+			line(graphics, px - r / 2, py - r, px + r / 2, py, t, color);
+			line(graphics, px + r / 2, py, px - r / 2, py + r, t, color);
+		}
+		graphics.pose().popMatrix();
+	}
+
+	/** A small on/off switch, 12 by 7 GUI units. */
+	public static void toggle(GuiGraphics graphics, int x, int y, boolean on, int accent, float alpha) {
+		round(graphics, x, y, 12, 7, 3.5F, fade(on ? accent : 0x38FFFFFF, alpha));
+		dot(graphics, on ? x + 8.5F : x + 3.5F, y + 3.5F, 2.5F, fade(on ? 0xFF0B0D12 : 0xFFD6D9E0, alpha));
+	}
+
 	/** A triangle pointing right (or left), drawn row by row in physical pixels. */
 	public static void triangle(GuiGraphics graphics, float x, float y, float height, boolean left, int color) {
 		int s = scale();
@@ -267,11 +300,12 @@ public final class Ui {
 		if (!config.hudGlass) {
 			return 0;
 		}
-		int solid = config.hudStyle == 2 ? 168 : 242;
-		int glassy = Math.round(255 * (config.hudStyle == 2 ? Math.min(config.hudOpacity, 0.46F) : config.hudOpacity));
-		float amount = config.hudStyle == 0 ? 0.0F : config.glassAmount;
-		int alpha = Math.round(Mth.lerp(amount, solid, glassy));
-		return withAlpha(rgb, alpha);
+		// Opacity is the background in every style; glass styles draw the body at 62%, so make up for it
+		float opacity = Mth.clamp(config.hudOpacity, 0.0F, 1.0F);
+		if (config.hudStyle != 0 || config.glassAmount > 0.01F) {
+			opacity = Math.min(1.0F, opacity / 0.62F);
+		}
+		return withAlpha(rgb, Math.round(255 * opacity));
 	}
 
 	public static int withAlpha(int rgb, int alpha) {

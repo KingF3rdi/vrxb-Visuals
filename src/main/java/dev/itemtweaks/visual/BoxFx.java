@@ -76,9 +76,29 @@ final class BoxFx {
 			band(buffer, pose, a, b, sa, sb, 0.0F, 0.0F, g * 0.35F * pa, g * 0.35F * pb, ca, cb, look.glowAlpha(), look.glowAlpha() * 0.4F);
 			band(buffer, pose, a, b, sa, sb, g * 0.35F * pa, g * 0.35F * pb, g * pa, g * pb, ca, cb, look.glowAlpha() * 0.4F, 0.0F);
 		}
+		// the line is a tube of glowing liquid: bright streak in the middle, see-through body, lighter rim, soft edge
 		float half = look.linePx() * 0.5F;
-		band(buffer, pose, a, b, sa, sb, 0.0F, 0.0F, half * pa, half * pb, ca, cb, look.lineAlpha(), look.lineAlpha());
-		band(buffer, pose, a, b, sa, sb, half * pa, half * pb, (half + 0.9F) * pa, (half + 0.9F) * pb, ca, cb, look.lineAlpha(), 0.0F);
+		float la = look.lineAlpha();
+		float[][] profile = {
+			// offset (share of half), alpha (share of la), whiteness
+			{0.0F, 0.95F, 0.7F},
+			{0.22F, 0.7F, 0.35F},
+			{0.5F, 0.42F, 0.0F},
+			{0.82F, 0.5F, 0.1F},
+			{1.0F, 0.78F, 0.25F}
+		};
+		for (int i = 0; i + 1 < profile.length; i++) {
+			float[] p = profile[i];
+			float[] q = profile[i + 1];
+			band(buffer, pose, a, b, sa, sb, p[0] * half * pa, p[0] * half * pb, q[0] * half * pa, q[0] * half * pb,
+				whiten(ca, p[2]), whiten(cb, p[2]), whiten(ca, q[2]), whiten(cb, q[2]), la * p[1], la * q[1]);
+		}
+		band(buffer, pose, a, b, sa, sb, half * pa, half * pb, (half + 0.9F) * pa, (half + 0.9F) * pb,
+			whiten(ca, 0.25F), whiten(cb, 0.25F), ca, cb, la * 0.78F, 0.0F);
+	}
+
+	private static int whiten(int rgb, float amount) {
+		return mix(rgb, 0xFFFFFF, amount);
 	}
 
 	private static Vector3f side(Vector3f dir, Vector3f at) {
@@ -90,11 +110,17 @@ final class BoxFx {
 	/** Both sides of a strip from offset inner to outer (blocks, per end); alpha goes from innerAlpha to outerAlpha. */
 	private static void band(VertexConsumer buffer, PoseStack.Pose pose, Vector3f a, Vector3f b, Vector3f sa, Vector3f sb, float innerA, float innerB,
 			float outerA, float outerB, int ca, int cb, float innerAlpha, float outerAlpha) {
+		band(buffer, pose, a, b, sa, sb, innerA, innerB, outerA, outerB, ca, cb, ca, cb, innerAlpha, outerAlpha);
+	}
+
+	/** Same, with its own colors on the inner and outer side of the strip. */
+	private static void band(VertexConsumer buffer, PoseStack.Pose pose, Vector3f a, Vector3f b, Vector3f sa, Vector3f sb, float innerA, float innerB,
+			float outerA, float outerB, int innerCa, int innerCb, int outerCa, int outerCb, float innerAlpha, float outerAlpha) {
 		for (int sign = -1; sign <= 1; sign += 2) {
-			vertex(buffer, pose, a, sa, sign * innerA, ca, innerAlpha);
-			vertex(buffer, pose, b, sb, sign * innerB, cb, innerAlpha);
-			vertex(buffer, pose, b, sb, sign * outerB, cb, outerAlpha);
-			vertex(buffer, pose, a, sa, sign * outerA, ca, outerAlpha);
+			vertex(buffer, pose, a, sa, sign * innerA, innerCa, innerAlpha);
+			vertex(buffer, pose, b, sb, sign * innerB, innerCb, innerAlpha);
+			vertex(buffer, pose, b, sb, sign * outerB, outerCb, outerAlpha);
+			vertex(buffer, pose, a, sa, sign * outerA, outerCa, outerAlpha);
 		}
 	}
 

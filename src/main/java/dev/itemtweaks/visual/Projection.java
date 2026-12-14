@@ -10,6 +10,7 @@ public final class Projection {
 	private static final Matrix4f viewProjection = new Matrix4f();
 	private static Vec3 camera = Vec3.ZERO;
 	private static boolean ready;
+	private static float focal = 1.0F;
 
 	private Projection() {
 	}
@@ -17,6 +18,7 @@ public final class Projection {
 	public static void capture(Vec3 cameraPos, Matrix4f view, Matrix4f projection) {
 		camera = cameraPos;
 		viewProjection.set(projection).mul(view);
+		focal = projection.m11();
 		ready = true;
 	}
 
@@ -33,6 +35,11 @@ public final class Projection {
 		float ndcX = clip.x / clip.w;
 		float ndcY = clip.y / clip.w;
 		return new float[] {(ndcX * 0.5F + 0.5F) * guiWidth, (1.0F - (ndcY * 0.5F + 0.5F)) * guiHeight, clip.w};
+	}
+
+	/** GUI pixels one block covers at this depth (toGui()[2]), like the world camera sees it. */
+	public static float pixelsPerBlock(float depth, int guiHeight) {
+		return focal * guiHeight * 0.5F / Math.max(depth, 0.05F);
 	}
 
 	/** Rounds a GUI coordinate onto a physical pixel so a tag's pieces stay locked together. */

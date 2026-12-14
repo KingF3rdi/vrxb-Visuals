@@ -38,16 +38,19 @@ void main() {
     vec4 near = texture(NearSampler, texCoord);
     vec4 far = texture(FarSampler, texCoord);
     float inside = texture(MaskSampler, texCoord).a;
-    vec3 entity = far.a > 0.001 ? far.rgb / far.a : (near.a > 0.001 ? near.rgb / near.a : line.rgb);
+    vec3 entity = far.a > 0.001 ? far.rgb / far.a : (near.a > 0.001 ? near.rgb / near.a : Primary.rgb);
     vec3 color = tint(entity);
 
     float intensity = Shape.x;
     float glow = 1.0 - exp(-(near.a * 1.6 + far.a * 1.1) * 2.2 * intensity);
-    float outer = glow * Shape.w * (1.0 - inside);
-    float inner = (1.0 - near.a) * inside * Shape.z * 0.55 * intensity;
+    float outer = glow * Shape.w * (1.0 - inside) * 0.6;
+    float inner = (1.0 - near.a) * inside * Shape.z * 0.45 * intensity;
     float edge = line.a * Line.y;
 
-    float alpha = max(max(edge, outer * 0.85), inner);
-    vec3 rgb = mix(color, mix(color, vec3(1.0), 0.35), edge);
+    // liquid line (line.r streak, line.g rim) laid over a light aura, so the aura shows through the line
+    vec3 lineColor = mix(mix(color, vec3(1.0), line.g * 0.3), vec3(1.0), line.r * 0.4);
+    float aura = max(outer, inner);
+    float alpha = edge + aura * (1.0 - edge);
+    vec3 rgb = alpha > 0.001 ? (lineColor * edge + color * aura * (1.0 - edge)) / alpha : color;
     fragColor = vec4(rgb, clamp(alpha, 0.0, 1.0));
 }

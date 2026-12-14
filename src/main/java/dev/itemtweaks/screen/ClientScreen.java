@@ -61,10 +61,8 @@ public final class ClientScreen extends ZoomScreen {
 		this.rows.clear();
 		switch (this.category) {
 			case HUD -> {
-				this.rows.add(cycle("Look", "Default is solid. Glassy and Liquid raise the glass amount. Roundness only opens the corners you already drew.", () -> c.hudStyle, v -> {
-					c.hudStyle = v;
-					c.glassAmount = v == 0 ? 0.0F : v == 2 ? 0.75F : 1.0F;
-				}, "Default", "Glassy", "Liquid glass"));
+				this.rows.add(cycle("Look", "Default is solid. Glassy and Liquid add glass shading. Opacity sets how solid the backgrounds are.", () -> c.hudStyle, c::setHudStyle,
+					"Default", "Glassy", "Liquid glass"));
 				this.rows.add(slider("Glass", () -> c.glassAmount, v -> c.glassAmount = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Opacity", () -> c.hudOpacity, v -> c.hudOpacity = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Roundness", () -> c.hudRoundness, v -> c.hudRoundness = (float) v, ClientScreen::percent));
@@ -101,7 +99,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Idle card", "Shows \"Spotify not open\" when nothing plays.", () -> c.musicIdleCard, v -> c.musicIdleCard = v));
 				this.rows.add(toggle("Lyric line", "The current lyric under the card.", () -> c.lyricLine, v -> c.lyricLine = v));
 				this.rows.add(toggle("Floating lyrics", "Each line pops up on screen as it is sung.", () -> c.floatingLyrics, v -> c.floatingLyrics = v));
-				this.rows.add(cycle("Lyric place", "Screen, pinned where the line started, or on the sky.", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky"));
+				this.rows.add(cycle("Lyric place", "On screen, pinned where the line started, on the sky, or flat on the floor. Sky and floor stay put when you turn.", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky", "Floor"));
 				this.rows.add(cycle("Lyric font", "Clean is Inter. Bold is Poppins. Pixel is Minecraft.", () -> c.lyricFont, v -> c.lyricFont = v, "Clean", "Bold", "Pixel"));
 				this.rows.add(cycle("Lyric words", "How the line fills in.", () -> c.lyricStyle, v -> c.lyricStyle = v, "Sweep", "Word by word", "Words appear"));
 				this.rows.add(colors("Lyric color", () -> c.accent, v -> c.accent = v));
@@ -235,6 +233,7 @@ public final class ClientScreen extends ZoomScreen {
 
 	@Override
 	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		dev.itemtweaks.hud.HudRenderer.previewLook = this.category == Category.HUD;
 		Box card = this.card();
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		Font font = this.font;
@@ -425,6 +424,7 @@ public final class ClientScreen extends ZoomScreen {
 
 	@Override
 	public void removed() {
+		dev.itemtweaks.hud.HudRenderer.previewLook = false;
 		ClientConfig.save();
 		ModConfig.save();
 		super.removed();

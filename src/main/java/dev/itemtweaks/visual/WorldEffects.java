@@ -30,6 +30,7 @@ public final class WorldEffects {
 	public static void register() {
 		WorldRenderEvents.AFTER_ENTITIES.register(WorldEffects::renderTarget);
 		WorldRenderEvents.AFTER_ENTITIES.register(KillFx::render);
+		WorldRenderEvents.AFTER_ENTITIES.register(dev.itemtweaks.hud.FloatingLyrics::renderWorld);
 	}
 
 	private static void renderTarget(WorldRenderContext context) {
@@ -77,8 +78,8 @@ public final class WorldEffects {
 			float pop = player instanceof Player popper ? Combat.popFlash(popper) : 0.0F;
 			int top = pop > 0.0F ? BoxFx.mix(colors[0], 0xFFD45A, pop) : colors[0];
 			int bottom = pop > 0.0F ? BoxFx.mix(colors[1], 0xFFD45A, pop) : colors[1];
-			BoxFx.draw(buffer, pose, box, new BoxFx.Look(1.0F + config.hitboxThickness * 3.0F, 4.0F + config.hitboxGlow * 14.0F,
-				0.9F * fade * opacity, 0.45F * config.hitboxGlow * fade * opacity, config.hitboxFill * fade, config.hitboxStyle == 1, top, bottom));
+			BoxFx.draw(buffer, pose, box, new BoxFx.Look(4.0F + config.hitboxThickness * 8.0F, 6.0F + config.hitboxGlow * 14.0F,
+				0.9F * fade * opacity, 0.3F * config.hitboxGlow * fade * opacity, config.hitboxFill * fade, config.hitboxStyle == 1, top, bottom));
 		}
 	}
 
@@ -91,7 +92,7 @@ public final class WorldEffects {
 		float hurt = target.hurtTime > 0 ? target.hurtTime / 10.0F : 0.0F;
 		int rgb = ClientConfig.get().targetColor;
 		int hot = Ui.mix(0xFF000000 | rgb, 0xFFFFE0A0, hurt * 0.55F) & 0xFFFFFF;
-		BoxFx.draw(buffer, pose, box, new BoxFx.Look(1.6F + hurt * 0.8F, 10.0F + hurt * 4.0F, 0.95F * fade, 0.5F * fade, 0.04F * fade,
+		BoxFx.draw(buffer, pose, box, new BoxFx.Look(4.0F + hurt * 1.5F, 12.0F + hurt * 4.0F, 0.95F * fade, 0.35F * fade, 0.04F * fade,
 			ClientConfig.get().hitboxStyle == 1, hot, hot));
 	}
 

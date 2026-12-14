@@ -18,33 +18,39 @@ in vec2 texCoord;
 
 out vec4 fragColor;
 
-// A crisp outline just outside the silhouette. Coverage falls off over half a pixel at the chosen
-// thickness, which anti-aliases the edge instead of stepping it.
+// The outline just outside the silhouette, shaded like a tube of glowing liquid: a see-through body, a bright
+// streak along the middle and lighter rims. Coverage falls off over half a pixel (anti-aliased edge).
+// Output: r = streak, g = rim, b unused, a = coverage times the body opacity.
 void main() {
     float thickness = Line.x;
-    if (thickness <= 0.01) {
+    float center = texture(InSampler, texCoord).a;
+    if (thickness <= 0.01 || center > 0.5) {
         fragColor = vec4(0.0);
         return;
     }
     vec2 texel = 1.0 / InSize;
-    float center = texture(InSampler, texCoord).a;
     float cover = 0.0;
-    vec3 color = vec3(0.0);
-    float weight = 0.0;
+    float nearest = 99.0;
     int reach = int(ceil(thickness + 0.5));
-    for (int x = -4; x <= 4; x++) {
-        for (int y = -4; y <= 4; y++) {
+    for (int x = -5; x <= 5; x++) {
+        for (int y = -5; y <= 5; y++) {
             if (abs(x) > reach || abs(y) > reach) {
                 continue;
             }
-            vec4 s = texture(InSampler, texCoord + vec2(x, y) * texel);
+            float a = texture(InSampler, texCoord + vec2(x, y) * texel).a;
             float d = length(vec2(x, y));
-            float k = s.a * clamp(thickness + 0.5 - d, 0.0, 1.0);
-            cover = max(cover, k);
-            color += s.rgb * s.a;
-            weight += s.a;
+            cover = max(cover, a * clamp(thickness + 0.5 - d, 0.0, 1.0));
+            if (a > 0.5) {
+                nearest = min(nearest, d);
+            }
         }
     }
-    color = weight > 0.0 ? color / weight : vec3(0.0);
-    fragColor = vec4(color, cover * (1.0 - center));
+    // 0 at the silhouette, 1 at the outer edge of the line
+    float t = clamp((nearest - 0.5) / max(thickness, 1.0), 0.0, 1.0);
+    float streak = exp(-pow((t - 0.42) / 0.2, 2.0));
+    float rim = smoothstep(0.7, 1.0, t) * 0.7 + (1.0 - smoothstep(0.0, 0.25, t)) * 0.45;
+    // thin lines have no room for the tube shading; they stay solid
+    float liquid = smoothstep(1.2, 3.0, thickness);
+    float body = mix(1.0, clamp(0.38 + streak * 0.5 + rim * 0.4, 0.0, 1.0), liquid);
+    fragColor = vec4(streak * liquid, rim * liquid, 0.0, cover * (1.0 - center) * body);
 }
