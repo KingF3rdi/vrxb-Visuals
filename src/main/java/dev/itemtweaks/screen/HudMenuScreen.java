@@ -71,6 +71,9 @@ public final class HudMenuScreen extends ZoomScreen {
 		this.applyZoom();
 		if (this.openedAt == 0L) {
 			this.openedAt = System.currentTimeMillis();
+			// opens with the same settings folded out as when you left, also after a restart
+			EXPANDED.clear();
+			EXPANDED.addAll(ClientConfig.get().menuExpanded);
 		}
 		this.build();
 		this.placeDefaults();
@@ -805,6 +808,7 @@ public final class HudMenuScreen extends ZoomScreen {
 	@Override
 	public void removed() {
 		dev.itemtweaks.hud.HudRenderer.previewLook = false;
+		ClientConfig.get().menuExpanded = new ArrayList<>(EXPANDED);
 		ClientConfig.save();
 		ModConfig.save();
 		super.removed();
@@ -817,7 +821,7 @@ public final class HudMenuScreen extends ZoomScreen {
 
 	/** For the screenshot harness: opens these modules' settings. */
 	public static void expand(String... names) {
-		EXPANDED.addAll(List.of(names));
+		ClientConfig.get().menuExpanded = new ArrayList<>(List.of(names));
 	}
 
 	public Screen parent() {

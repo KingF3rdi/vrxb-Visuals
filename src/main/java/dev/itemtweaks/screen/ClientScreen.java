@@ -30,10 +30,8 @@ import dev.itemtweaks.music.MediaControl;
 public final class ClientScreen extends ZoomScreen {
 	static final int[] SWATCHES = {0x6BE4FF, 0x7CF29A, 0xFFD45A, 0xFF8A3D, 0xE0343F, 0xFF6AD5, 0xB388FF, 0xF5F6FA};
 	private static final int SIDEBAR = 104;
-	private static Category remembered = Category.HUD;
-
 	private final Screen parent;
-	private Category category = remembered;
+	private Category category;
 	private final List<Row> rows = new ArrayList<>();
 	private int scroll;
 	private Row draggingSlider;
@@ -41,17 +39,21 @@ public final class ClientScreen extends ZoomScreen {
 	public ClientScreen(Screen parent) {
 		super(Component.literal(ClientConfig.NAME));
 		this.parent = parent;
+		// opens where you left it, also after a restart
+		ClientConfig c = ClientConfig.get();
+		this.category = java.util.Arrays.stream(Category.values()).filter(value -> value.name().equals(c.menuCategory)).findFirst().orElse(Category.HUD);
+		this.scroll = Math.max(0, c.menuScroll);
 	}
 
 	@Override
 	protected void init() {
 		this.applyZoom();
 		this.buildRows();
+		this.scroll = Mth.clamp(this.scroll, 0, Math.max(0, this.contentHeight() - this.content().h));
 	}
 
 	private void setCategory(Category category) {
 		this.category = category;
-		remembered = category;
 		this.scroll = 0;
 		this.buildRows();
 	}
@@ -425,6 +427,8 @@ public final class ClientScreen extends ZoomScreen {
 	@Override
 	public void removed() {
 		dev.itemtweaks.hud.HudRenderer.previewLook = false;
+		ClientConfig.get().menuCategory = this.category.name();
+		ClientConfig.get().menuScroll = this.scroll;
 		ClientConfig.save();
 		ModConfig.save();
 		super.removed();

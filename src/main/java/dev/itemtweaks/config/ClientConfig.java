@@ -187,6 +187,10 @@ public final class ClientConfig {
 	public Map<String, float[]> anchors = new LinkedHashMap<>();
 	/** Menu panel id to {x, y, collapsed}. */
 	public Map<String, int[]> panels = new LinkedHashMap<>();
+	/** Where you left the menus: open settings in the panel menu, and the classic menu's page and scroll. */
+	public java.util.List<String> menuExpanded = new java.util.ArrayList<>();
+	public String menuCategory = "HUD";
+	public int menuScroll = 0;
 	/** Bumped when the menu grid changes, so panel spots saved on the old grid are dropped once. */
 	public int menuLayout = 0;
 
