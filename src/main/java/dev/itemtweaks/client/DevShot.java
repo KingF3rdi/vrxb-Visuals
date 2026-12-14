@@ -53,6 +53,7 @@ public final class DevShot {
 			c.hat = true;
 			c.wings = true;
 			c.halo = true;
+			c.crystals = true;
 			mc.options.framerateLimit().set(260); // unlimited, so the HUD/menu FPS comparison is not capped
 			mc.options.enableVsync().set(false);
 			// the test sends no input: no AFK frame cap, and no pause menu when the window loses focus
@@ -94,6 +95,7 @@ public final class DevShot {
 			dev.itemtweaks.visual.KillFx.testBurst(mc.player.position().add(-2.0, 0.0, 4.0));
 		}, 4));
 		STEPS.add(new Step("vrxb_cosmetics", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT), 40));
+		STEPS.add(new Step("vrxb_cosmetics_back", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK), 40));
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);

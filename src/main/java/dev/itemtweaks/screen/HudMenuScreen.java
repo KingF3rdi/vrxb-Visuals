@@ -176,8 +176,11 @@ public final class HudMenuScreen extends ZoomScreen {
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
 			module("Hat", "A voxel Santa hat. Only you can see cosmetics.", () -> c.hat, v -> c.hat = v,
 				colors(() -> c.hatColor, v -> c.hatColor = v)),
-			module("Wings", "Bat wings that flap. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v,
+			module("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v,
+				cycle("Style", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"),
 				colors(() -> c.wingsColor, v -> c.wingsColor = v)),
+			module("Floating crystals", "Three crystals circle you, each with a glowing core.", () -> c.crystals, v -> c.crystals = v,
+				colors(() -> c.crystalsColor, v -> c.crystalsColor = v)),
 			module("Halo", "A floating ring above your head.", () -> c.halo, v -> c.halo = v,
 				colors(() -> c.haloColor, v -> c.haloColor = v)),
 			module("Trail", "Sparkles behind you while you move.", () -> c.trail, v -> c.trail = v)

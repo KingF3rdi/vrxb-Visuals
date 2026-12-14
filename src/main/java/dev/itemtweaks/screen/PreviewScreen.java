@@ -71,6 +71,8 @@ public final class PreviewScreen extends Screen {
 			y = this.toggle(x, y, "Hat", () -> c.hat, v -> c.hat = v, () -> c.hatColor = next(c.hatColor));
 			y = this.toggle(x, y, "Wings", () -> c.wings, v -> c.wings = v, () -> c.wingsColor = next(c.wingsColor));
 			y = this.toggle(x, y, "Halo", () -> c.halo, v -> c.halo = v, () -> c.haloColor = next(c.haloColor));
+			y = this.toggle(x, y, "Crystals", () -> c.crystals, v -> c.crystals = v, () -> c.crystalsColor = next(c.crystalsColor));
+			y = this.toggle(x, y, "Bat wings", () -> c.wingStyle == 1, v -> c.wingStyle = v ? 1 : 0, null);
 			this.toggle(x, y, "Trail", () -> c.trail, v -> c.trail = v, null);
 		}
 		int by = this.panelY() + this.panelH() - 26;
@@ -171,7 +173,7 @@ public final class PreviewScreen extends Screen {
 		int x1 = Math.min(this.width - 8, x0 + 280);
 		int y0 = py;
 		int y1 = py + this.panelH();
-		int size = Math.round(Math.min(x1 - x0, y1 - y0) * 0.36F * this.zoom);
+		int size = Math.round(Math.min(x1 - x0, y1 - y0) * 0.27F * this.zoom);
 		renderModel(graphics, player, x0, y0, x1, y1, size, this.yaw, this.pitch, partialTick);
 	}
 

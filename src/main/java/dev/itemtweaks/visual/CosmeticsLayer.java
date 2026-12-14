@@ -1,5 +1,7 @@
 package dev.itemtweaks.visual;
 
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -53,38 +55,157 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 			model.body.translateAndRotate(poseStack);
 			float speed = state.isCrouching ? 0.08F : 0.16F;
 			float flap = Mth.sin(state.ageInTicks * speed) * 0.5F + 0.5F;
-			submitWings(poseStack, collector, config.wingsColor, flap);
+			if (config.wingStyle == 1) {
+				submitWings(poseStack, collector, config.wingsColor, flap);
+			} else {
+				submitCrystalWings(poseStack, collector, config.wingsColor, 0.4F + flap * 0.3F, state.ageInTicks);
+			}
+			poseStack.popPose();
+		}
+
+		if (config.crystals) {
+			poseStack.pushPose();
+			model.root().translateAndRotate(poseStack);
+			submitOrbit(poseStack, collector, config.crystalsColor, state.ageInTicks);
 			poseStack.popPose();
 		}
 	}
 
+	private static final Mesh.Material FUR = new Mesh.Material(0xF4F4F4, 1.0F, 0.0F, 0.08F, 6.0F, 0.55F, 0.05F, 0.0F);
+
+	private static Mesh.Material fabric(int rgb) {
+		return new Mesh.Material(rgb, 1.0F, 0.0F, 0.35F, 18.0F, 0.3F, 0.0F, 0.0F);
+	}
+
+	/** Additive glow: emissive only, its alpha sets the strength. */
+	private static Mesh.Material glow(int rgb, float strength) {
+		return new Mesh.Material(rgb, Mth.clamp(strength, 0.0F, 1.0F), 0.0F, 0.0F, 1.0F, 0.0F, 0.9F, 0.0F);
+	}
+
+	private static int lighten(int rgb, float amount) {
+		int r = (rgb >> 16) & 0xFF;
+		int g = (rgb >> 8) & 0xFF;
+		int b = rgb & 0xFF;
+		return (Math.round(r + (255 - r) * amount) << 16) | (Math.round(g + (255 - g) * amount) << 8) | Math.round(b + (255 - b) * amount);
+	}
+
+	/** Model-unit transform: positions in skin pixels, output in blocks. */
+	private static Matrix4f px() {
+		return new Matrix4f().scale(PX);
+	}
+
+	/** A soft cap: smooth cone leaning back, a fur brim and a pom-pom. */
 	private static void submitHat(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean helmet) {
 		float grow = helmet ? 1.1F : 0.0F;
 		float base = -8.0F - grow;
-		int red = 0xFF000000 | rgb;
-		int white = 0xFFF2F2F2;
+		float r = 4.4F + grow;
 		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
-			box(pose, buffer, -4.6F - grow, base - 1.6F, -4.6F - grow, 4.6F + grow, base + 0.2F, 4.6F + grow, white);
-			float y = base - 1.6F;
-			float[] half = {4.0F, 3.2F, 2.4F, 1.6F};
-			float back = 0.0F;
-			for (float size : half) {
-				float s = size + grow * 0.8F;
-				box(pose, buffer, -s, y - 1.6F, -s + back, s, y, s + back, red);
-				y -= 1.6F;
-				back += 0.55F;
-			}
-			box(pose, buffer, -1.0F, y - 1.8F, -1.0F + back, 1.0F, y, 1.0F + back, white);
+			Mesh mesh = new Mesh(pose, buffer, false, fabric(rgb));
+			mesh.transform(px().translate(0.0F, base - 0.6F, 0.0F));
+			mesh.lathe(new float[][] {
+				{0.0F, r, 0.0F}, {-2.0F, r * 0.86F, 0.3F}, {-4.0F, r * 0.66F, 1.0F}, {-5.6F, r * 0.46F, 2.0F},
+				{-6.8F, r * 0.28F, 3.2F}, {-7.6F, r * 0.12F, 4.4F}, {-7.9F, 0.0F, 5.0F}
+			}, 24);
+			mesh.material(FUR);
+			mesh.transform(px().translate(0.0F, base, 0.0F));
+			mesh.torus(r, 1.05F, 24, 8);
+			mesh.transform(px().translate(0.0F, base - 8.4F, 5.2F));
+			mesh.lathe(new float[][] {
+				{1.3F, 0.0F, 0.0F}, {0.9F, 0.95F, 0.0F}, {0.0F, 1.35F, 0.0F}, {-0.9F, 0.95F, 0.0F}, {-1.3F, 0.0F, 0.0F}
+			}, 14);
 		});
 	}
 
+	/** A polished metal ring with a counter-turning outer band, orbiting gems and a soft emissive glow. */
 	private static void submitHalo(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float age, boolean raised) {
-		float y = (raised ? -14.5F : -11.0F) + Mth.sin(age * 0.08F) * 0.5F;
-		float spin = age * 0.02F;
+		float y = (raised ? -14.5F : -11.5F) + Mth.sin(age * 0.08F) * 0.5F;
+		float spin = age * 0.03F;
 		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
-			ring(pose, buffer, y, 4.2F, 5.2F, spin, 0xF0000000 | rgb);
-			ring(pose, buffer, y + 0.05F, 3.4F, 6.4F, spin, 0x38000000 | rgb);
+			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.gold(rgb));
+			mesh.transform(px().translate(0.0F, y, 0.0F).rotateY(spin));
+			mesh.torus(4.4F, 0.55F, 32, 8);
+			mesh.material(Mesh.Material.chrome(lighten(rgb, 0.55F)));
+			mesh.transform(px().translate(0.0F, y, 0.0F).rotateX(0.12F).rotateY(-spin * 1.6F));
+			mesh.torus(5.7F, 0.16F, 40, 5);
+			mesh.material(Mesh.Material.crystal(lighten(rgb, 0.3F), 0.7F));
+			for (int i = 0; i < 4; i++) {
+				float a = -spin * 1.6F + i * Mth.HALF_PI;
+				mesh.transform(px().translate(Mth.cos(a) * 5.7F, y + Mth.sin(age * 0.12F + i) * 0.3F, Mth.sin(a) * 5.7F).rotateY(age * 0.1F));
+				mesh.gem(0.6F);
+			}
 		});
+		collector.submitCustomGeometry(poseStack, RenderTypes.dragonRays(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, true, glow(lighten(rgb, 0.2F), 0.28F + 0.08F * Mth.sin(age * 0.15F)));
+			mesh.transform(px().translate(0.0F, y, 0.0F));
+			mesh.torus(4.4F, 1.25F, 24, 6);
+		});
+	}
+
+	/** Wings of faceted crystal shards in two layers, each with a glowing core; energy pulses run out along them. */
+	private static void submitCrystalWings(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float open, float age) {
+		float[] lift = {0.75F, 0.42F, 0.12F, -0.2F, -0.52F, -0.82F};
+		float[] length = {13.0F, 15.5F, 14.0F, 11.5F, 9.0F, 6.5F};
+		Mesh.Material glass = Mesh.Material.crystal(rgb, 0.32F);
+		Mesh.Material inner = Mesh.Material.crystal(lighten(rgb, 0.25F), 0.45F);
+		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, false, glass);
+			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
+				for (int i = 0; i < lift.length; i++) {
+					mesh.material(glass);
+					mesh.transform(shard(side, 1.8F, 3.0F, 2.6F, open, lift[i], 0.0F).scale(1.0F, length[i] / 10.0F, 1.0F));
+					mesh.crystal(6, 1.05F - i * 0.06F, 10.0F, 2.2F, 1.0F, i * 0.4F);
+					mesh.material(inner);
+					mesh.transform(shard(side, 1.8F, 3.4F, 3.6F, open + 0.18F, lift[i] - 0.13F, 0.3F).scale(1.0F, length[i] * 0.6F / 10.0F, 1.0F));
+					mesh.crystal(5, 0.7F, 10.0F, 1.8F, 0.8F, i * 0.7F);
+				}
+				mesh.material(Mesh.Material.chrome(lighten(rgb, 0.6F)));
+				mesh.transform(px().translate(side * 1.8F, 3.0F, 2.8F).rotateY(age * 0.05F));
+				mesh.gem(1.2F);
+			}
+		});
+		collector.submitCustomGeometry(poseStack, RenderTypes.dragonRays(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, true, glow(rgb, 0.4F));
+			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
+				for (int i = 0; i < lift.length; i++) {
+					float pulse = 0.5F + 0.5F * Mth.sin(age * 0.18F - i * 0.9F);
+					mesh.material(glow(lighten(rgb, 0.35F), 0.3F + 0.6F * pulse * pulse));
+					mesh.transform(shard(side, 1.8F, 3.0F, 2.6F, open, lift[i], 0.0F).scale(1.0F, length[i] * 0.85F / 10.0F, 1.0F));
+					mesh.crystal(4, 0.32F, 10.0F, 1.2F, 0.4F, 0.0F);
+				}
+			}
+		});
+	}
+
+	/** Places a shard at the wing root, pointing out to the side, swung back by open and tilted up by lift. */
+	private static Matrix4f shard(float side, float x, float y, float z, float open, float lift, float roll) {
+		float h = Mth.cos(lift);
+		Vector3f dir = new Vector3f(side * h * Mth.cos(open), -Mth.sin(lift), h * Mth.sin(open)).normalize();
+		return px().translate(side * x, y, z).rotate(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, dir.x, dir.y, dir.z)).rotateY(roll);
+	}
+
+	/** Three crystals orbiting the body, bobbing and spinning, with glowing cores. */
+	private static void submitOrbit(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float age) {
+		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.crystal(rgb, 0.4F));
+			for (int k = 0; k < 3; k++) {
+				mesh.transform(orbit(k, age));
+				mesh.crystal(6, 1.1F, 3.6F, 1.6F, 1.6F, 0.0F);
+			}
+		});
+		collector.submitCustomGeometry(poseStack, RenderTypes.dragonRays(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, true, glow(lighten(rgb, 0.3F), 0.5F));
+			for (int k = 0; k < 3; k++) {
+				mesh.material(glow(lighten(rgb, 0.3F), 0.35F + 0.25F * Mth.sin(age * 0.2F + k * 2.0F)));
+				mesh.transform(orbit(k, age).scale(0.5F, 0.8F, 0.5F));
+				mesh.crystal(4, 1.1F, 3.6F, 1.2F, 1.2F, 0.0F);
+			}
+		});
+	}
+
+	private static Matrix4f orbit(int k, float age) {
+		float a = age * 0.045F + k * (Mth.TWO_PI / 3.0F);
+		float y = 5.0F + Mth.sin(age * 0.09F + k * 2.1F) * 1.5F;
+		return px().translate(Mth.cos(a) * 10.0F, y, Mth.sin(a) * 10.0F).rotateY(age * 0.07F + k).rotateZ(0.25F).translate(0.0F, -1.8F, 0.0F);
 	}
 
 	private static void submitWings(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float flap) {

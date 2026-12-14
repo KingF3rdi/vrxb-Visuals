@@ -149,6 +149,10 @@ public final class ClientConfig {
 	public int haloColor = 0xFFE27A;
 	public boolean wings = true;
 	public int wingsColor = 0xC8202E;
+	/** 0 crystal wings, 1 bat wings. */
+	public int wingStyle = 0;
+	public boolean crystals = false;
+	public int crystalsColor = 0xB388FF;
 	public boolean trail = false;
 	public boolean crystalGlow = true;
 	public int crystalColor = 0xE85CFF;

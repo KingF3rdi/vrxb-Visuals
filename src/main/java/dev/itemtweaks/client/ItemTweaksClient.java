@@ -137,6 +137,9 @@ public final class ItemTweaksClient implements ClientModInitializer {
 				MediaControl.send(MediaControl.Action.PREVIOUS);
 			}
 			while (OPEN.consumeClick()) {
+				if (System.getProperty("vrxb.shot") != null) {
+					continue; // the screenshot harness drives the screens; stray Right Shift presses would spoil its shots
+				}
 				if (client.screen instanceof HudMenuScreen screen) {
 					client.setScreen(screen.parent());
 				} else if (client.screen instanceof ClientScreen screen) {

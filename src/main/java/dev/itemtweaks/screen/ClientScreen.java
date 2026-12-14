@@ -158,10 +158,13 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(note("Cosmetics are client-side. Press F5 to see them; only you can."));
 				this.rows.add(toggle("Hat", "A voxel hat with a white brim.", () -> c.hat, v -> c.hat = v));
 				this.rows.add(colors("Hat color", () -> c.hatColor, v -> c.hatColor = v));
-				this.rows.add(toggle("Wings", "Bat wings that flap. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v));
+				this.rows.add(toggle("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v));
+				this.rows.add(cycle("Wing style", "Crystal or bat.", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"));
 				this.rows.add(colors("Wing color", () -> c.wingsColor, v -> c.wingsColor = v));
 				this.rows.add(toggle("Halo", "A floating ring above your head.", () -> c.halo, v -> c.halo = v));
 				this.rows.add(colors("Halo color", () -> c.haloColor, v -> c.haloColor = v));
+				this.rows.add(toggle("Floating crystals", "Three crystals circle you, each with a glowing core.", () -> c.crystals, v -> c.crystals = v));
+				this.rows.add(colors("Crystal color", () -> c.crystalsColor, v -> c.crystalsColor = v));
 				this.rows.add(toggle("Trail", "Sparkles behind you while you move.", () -> c.trail, v -> c.trail = v));
 			}
 			case WORLD -> {

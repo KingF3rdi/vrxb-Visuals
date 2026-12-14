@@ -149,7 +149,7 @@ final class MoreWidgets {
 
 		@Override
 		protected int[] defaultPosition(int guiWidth, int guiHeight, int width, int height) {
-			return new int[] {8, guiHeight / 2 - height / 2};
+			return new int[] {8, 92};
 		}
 	}
 
@@ -194,7 +194,7 @@ final class MoreWidgets {
 
 		@Override
 		protected int[] defaultPosition(int guiWidth, int guiHeight, int width, int height) {
-			return new int[] {8, guiHeight / 2 + 48};
+			return new int[] {guiWidth - width - 8, guiHeight / 2};
 		}
 	}
 
