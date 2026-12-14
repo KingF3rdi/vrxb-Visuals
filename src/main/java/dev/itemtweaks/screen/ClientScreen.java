@@ -124,11 +124,25 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Hitboxes", "Glowing boxes on players you can see. Gold burst on a totem pop.", () -> c.hitboxes, v -> c.hitboxes = v));
 				this.rows.add(slider("Hitbox thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Hitbox glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Hitbox line opacity", () -> c.hitboxOpacity, v -> c.hitboxOpacity = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Hitbox fill", () -> c.hitboxFill / 0.4, v -> c.hitboxFill = (float) (v * 0.4), ClientScreen::percent));
+				this.rows.add(cycle("Hitbox shape", "The whole box or only its corners.", () -> c.hitboxStyle, v -> c.hitboxStyle = v, "Full box", "Corners"));
+				this.rows.add(cycle("Hitbox colors", "Your color, a gradient to the second color, or rainbow.", () -> c.hitboxMode, v -> c.hitboxMode = v, "Own color", "Gradient", "Rainbow"));
+				this.rows.add(colors("Hitbox second color", () -> c.hitboxSecondary, v -> c.hitboxSecondary = v));
 				this.rows.add(colors("Hitbox color", () -> c.hitboxColor, v -> c.hitboxColor = v));
 				this.rows.add(toggle("Outlines", "A colored outline around players you can see.", () -> c.outlines, v -> c.outlines = v));
 				this.rows.add(toggle("Outline glow", "A soft halo around the outline.", () -> c.outlineGlow, v -> c.outlineGlow = v));
 				this.rows.add(slider("Outline thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, ClientScreen::percent));
+				this.rows.add(cycle("Glow preset", "A starting point; every slider below still works.", () -> c.glowPreset, ClientScreen::glowPreset, GLOW_PRESETS));
 				this.rows.add(slider("Outline glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Glow radius", () -> c.glowRadius, v -> c.glowRadius = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Outer glow", () -> c.glowOuter, v -> c.glowOuter = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Inner glow", () -> c.glowInner, v -> c.glowInner = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Outline opacity", () -> c.outlineOpacity, v -> c.outlineOpacity = (float) v, ClientScreen::percent));
+				this.rows.add(cycle("Glow quality", "Higher is smoother and costs a little more.", () -> c.glowQuality, v -> c.glowQuality = v, "Low", "Medium", "High"));
+				this.rows.add(cycle("Glow colors", "Your outline color, a gradient to the second color, or rainbow.", () -> c.glowMode, v -> c.glowMode = v, "Own color", "Gradient", "Rainbow"));
+				this.rows.add(slider("Glow color speed", () -> c.glowSpeed, v -> c.glowSpeed = (float) v, ClientScreen::percent));
+				this.rows.add(colors("Glow second color", () -> c.glowSecondary, v -> c.glowSecondary = v));
 				this.rows.add(toggle("Mobs too", "Hitboxes and outlines on mobs you can see, not just players.", () -> c.mobsToo, v -> c.mobsToo = v));
 				this.rows.add(toggle("Outline health colors", "Green to red as their health drops.", () -> c.outlineHealth, v -> c.outlineHealth = v));
 				this.rows.add(colors("Outline color", () -> c.outlineColor, v -> c.outlineColor = v));
@@ -193,7 +207,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Chat stays clear", "HUD modules slide up so chat does not cover them.", () -> c.chatAvoid, v -> c.chatAvoid = v));
 			}
 			case LOOK -> {
-				this.rows.add(slider("UI size", () -> (c.uiScale - 0.6) / 1.0, v -> c.uiScale = (float) (Math.round((0.6 + v) * 20.0) / 20.0), v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%")));
+				this.rows.add(slider("UI size", ClientScreen::uiSizeValue, ClientScreen::setUiSize, v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%")));
 				this.rows.add(slider("Menu opacity", () -> (c.menuOpacity - 20) / 80.0, v -> c.menuOpacity = (int) Math.round(20 + v * 80), v -> Component.literal(Math.round(20 + v * 80) + "%")));
 				this.rows.add(note("100% size looks like GUI scale 3, at any GUI scale."));
 			}
@@ -225,7 +239,7 @@ public final class ClientScreen extends ZoomScreen {
 		int accent = 0xFF000000 | ClientConfig.get().accent;
 		Font font = this.font;
 
-		Ui.chip(graphics, card.x, card.y, card.w, card.h, 10.0F, Ui.withAlpha(0x0F1016, Math.round(255 * HudMenuScreen.menuOpacity())));
+		Ui.surface(graphics, card.x, card.y, card.w, card.h, 10.0F, Ui.withAlpha(0x0F1016, Math.round(255 * HudMenuScreen.menuOpacity())));
 		Ui.round(graphics, card.x + 1, card.y + 1, SIDEBAR, card.h - 2, 9.0F, 0x26000000);
 		graphics.nextStratum();
 
@@ -335,8 +349,56 @@ public final class ClientScreen extends ZoomScreen {
 
 	@Override
 	protected boolean released(MouseButtonEvent event) {
+		commitUiSize();
 		this.draggingSlider = null;
 		return super.released(event);
+	}
+
+	// The UI size slider changes the scale of the very menu it sits in. Applying it mid-drag would move every
+	// element (the slider too) away from the mouse, so the value waits until the button is released.
+	private static Float pendingUiSize;
+
+	static final String[] GLOW_PRESETS = {"Reference", "Soft glow", "Neon", "Clean competitive", "Minimal"};
+
+	/** radius, inner, outer, intensity, thickness, line opacity, quality; Minimal turns the glow off. */
+	public static void glowPresetPublic(int preset) {
+		glowPreset(preset);
+	}
+
+	static void glowPreset(int preset) {
+		ClientConfig c = ClientConfig.get();
+		float[][] values = {
+			{0.45F, 0.25F, 1.0F, 0.7F, 0.5F, 1.0F, 2},
+			{0.75F, 0.1F, 0.8F, 0.5F, 0.25F, 0.7F, 2},
+			{0.35F, 0.45F, 1.0F, 1.0F, 0.67F, 1.0F, 2},
+			{0.15F, 0.0F, 0.5F, 0.4F, 0.5F, 1.0F, 1},
+			{0.2F, 0.0F, 0.0F, 0.0F, 0.34F, 0.85F, 0}
+		};
+		float[] v = values[Mth.clamp(preset, 0, values.length - 1)];
+		c.glowPreset = preset;
+		c.glowRadius = v[0];
+		c.glowInner = v[1];
+		c.glowOuter = v[2];
+		c.outlineGlowAmount = v[3];
+		c.outlineGlow = v[3] > 0.0F;
+		c.outlineThickness = v[4];
+		c.outlineOpacity = v[5];
+		c.glowQuality = (int) v[6];
+	}
+
+	static double uiSizeValue() {
+		return ((pendingUiSize != null ? pendingUiSize : ClientConfig.get().uiScale) - 0.6) / 1.0;
+	}
+
+	static void setUiSize(double v) {
+		pendingUiSize = (float) (Math.round((0.6 + v) * 20.0) / 20.0);
+	}
+
+	static void commitUiSize() {
+		if (pendingUiSize != null) {
+			ClientConfig.get().uiScale = pendingUiSize;
+			pendingUiSize = null;
+		}
 	}
 
 	@Override

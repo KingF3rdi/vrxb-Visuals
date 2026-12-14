@@ -2,8 +2,10 @@ package dev.itemtweaks.visual;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,8 +28,8 @@ public final class WorldEffects {
 	}
 
 	public static void register() {
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WorldEffects::renderTarget);
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(KillFx::render);
+		WorldRenderEvents.AFTER_ENTITIES.register(WorldEffects::renderTarget);
+		WorldRenderEvents.AFTER_ENTITIES.register(KillFx::render);
 	}
 
 	private static void renderTarget(WorldRenderContext context) {
@@ -37,11 +39,13 @@ public final class WorldEffects {
 		try {
 			ClientConfig config = ClientConfig.get();
 			LivingEntity target = config.targetBox ? Combat.target() : null;
+			VertexConsumer buffer = context.consumers().getBuffer(RenderTypes.debugQuads());
+			PoseStack.Pose pose = context.matrices().last();
 			if (config.hitboxes) {
-				renderHitboxes(target);
+				renderHitboxes(buffer, pose, target);
 			}
 			if (target != null) {
-				renderTargetBox(target);
+				renderTargetBox(buffer, pose, target);
 			}
 		} catch (Throwable throwable) {
 			boxFailed = true;
@@ -54,44 +58,41 @@ public final class WorldEffects {
 		return entity.getBoundingBox().move(entity.getPosition(partial).subtract(entity.position()));
 	}
 
-	private static void renderHitboxes(LivingEntity target) {
+	private static void renderHitboxes(VertexConsumer buffer, PoseStack.Pose pose, LivingEntity target) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.level == null) {
 			return;
 		}
 		ClientConfig config = ClientConfig.get();
-		int rgb = config.hitboxColor;
-		float glow = config.hitboxGlow;
+		Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
+		int[] colors = BoxFx.colors(config.hitboxMode, config.hitboxColor, config.hitboxSecondary, config.glowSpeed);
+		float opacity = Mth.clamp(config.hitboxOpacity, 0.0F, 1.0F);
 		for (Entity entity : minecraft.level.entitiesForRendering()) {
 			if (!(entity instanceof LivingEntity player) || player == target || !Outlines.visible(player)) {
 				continue;
 			}
 			float distance = (float) Math.sqrt(player.distanceToSqr(minecraft.player));
 			float fade = Mth.clamp(1.2F - distance / 64.0F, 0.35F, 1.0F);
-			AABB box = lerpedBox(player).inflate(0.015);
+			AABB box = lerpedBox(player).inflate(0.01).move(camera.scale(-1.0));
 			float pop = player instanceof Player popper ? Combat.popFlash(popper) : 0.0F;
-			int color = pop > 0.0F ? Ui.mix(0xFF000000 | rgb, 0xFFFFD45A, pop) & 0xFFFFFF : rgb;
-			float width = 1.05F + config.hitboxThickness * 1.15F;
-			if (glow > 0.02F) {
-				float halo = width + 2.2F + glow * 8.0F;
-				Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(color, Math.round((28.0F + 70.0F * glow) * fade)), halo));
-			}
-			Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(color, Math.round(150.0F * fade)), width));
-			Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(0xFFFFFF, Math.round(70.0F * fade)), Math.max(0.6F, width * 0.35F)));
+			int top = pop > 0.0F ? BoxFx.mix(colors[0], 0xFFD45A, pop) : colors[0];
+			int bottom = pop > 0.0F ? BoxFx.mix(colors[1], 0xFFD45A, pop) : colors[1];
+			BoxFx.draw(buffer, pose, box, new BoxFx.Look(1.0F + config.hitboxThickness * 3.0F, 4.0F + config.hitboxGlow * 14.0F,
+				0.9F * fade * opacity, 0.45F * config.hitboxGlow * fade * opacity, config.hitboxFill * fade, config.hitboxStyle == 1, top, bottom));
 		}
 	}
 
-	private static void renderTargetBox(LivingEntity target) {
+	private static void renderTargetBox(VertexConsumer buffer, PoseStack.Pose pose, LivingEntity target) {
 		long age = Combat.targetAge();
 		float snap = ClientConfig.get().animations ? Mth.clamp(1.0F - age / 160.0F, 0.0F, 1.0F) : 0.0F;
-		AABB box = lerpedBox(target).inflate(0.03 + snap * 0.04);
+		Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+		AABB box = lerpedBox(target).inflate(0.03 + snap * 0.04).move(camera.scale(-1.0));
 		float fade = age < Combat.TARGET_MILLIS - 600L ? 1.0F : (Combat.TARGET_MILLIS - age) / 600.0F;
 		float hurt = target.hurtTime > 0 ? target.hurtTime / 10.0F : 0.0F;
 		int rgb = ClientConfig.get().targetColor;
 		int hot = Ui.mix(0xFF000000 | rgb, 0xFFFFE0A0, hurt * 0.55F) & 0xFFFFFF;
-		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(hot, Math.round(55.0F * fade)), 7.0F + hurt * 2.0F));
-		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(hot, Math.round(150.0F * fade)), 1.15F + hurt * 0.4F));
-		Gizmos.cuboid(box, GizmoStyle.stroke(Ui.withAlpha(0xFFFFFF, Math.round(80.0F * fade)), 0.45F));
+		BoxFx.draw(buffer, pose, box, new BoxFx.Look(1.6F + hurt * 0.8F, 10.0F + hurt * 4.0F, 0.95F * fade, 0.5F * fade, 0.04F * fade,
+			ClientConfig.get().hitboxStyle == 1, hot, hot));
 	}
 
 	public static void tick(Minecraft minecraft) {

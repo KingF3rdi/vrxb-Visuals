@@ -140,7 +140,7 @@ public final class ItemPickerScreen extends ZoomScreen {
 	protected void renderZoomed(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		super.renderZoomed(graphics, mouseX, mouseY, partialTick);
 		int accent = 0xFF000000 | ClientConfig.get().accent;
-		Ui.chip(graphics, this.px, this.py, this.pw, this.ph, 9.0F, 0xF0101116);
+		Ui.surface(graphics, this.px, this.py, this.pw, this.ph, 9.0F, 0xF0101116);
 		Ui.text(graphics, Ui.bold(this.mode.title), this.px + PAD, this.py + 9, Ui.TEXT);
 		Component chosen = Ui.medium(this.count() + " chosen");
 		Ui.text(graphics, chosen, this.px + this.pw - PAD - Ui.width(chosen), this.py + 9, Ui.MUTED);

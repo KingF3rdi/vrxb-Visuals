@@ -49,6 +49,9 @@ public final class DevShot {
 			Minecraft mc = Minecraft.getInstance();
 			ClientConfig c = ClientConfig.get();
 			c.outlines = true;
+			c.hitboxes = true;
+			c.mobsToo = true;
+			c.hitboxFill = 0.06F;
 			c.mobsToo = true;
 			c.hat = true;
 			c.wings = true;
@@ -110,6 +113,11 @@ public final class DevShot {
 			dev.itemtweaks.config.ClientConfig.get().outlines = true;
 			Minecraft.getInstance().options.hideGui = true;
 		}, 160));
+		STEPS.add(new Step("vrxb_neon", () -> {
+			dev.itemtweaks.screen.ClientScreen.glowPresetPublic(2);
+			dev.itemtweaks.config.ClientConfig.get().hitboxStyle = 1;
+			dev.itemtweaks.config.ClientConfig.get().hitboxMode = 2;
+		}, 60));
 		STEPS.add(new Step("vrxb_preview", () -> {
 			Minecraft.getInstance().options.hideGui = false;
 			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.PreviewScreen(null));

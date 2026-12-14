@@ -140,11 +140,25 @@ public final class HudMenuScreen extends ZoomScreen {
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
 				slider("Thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, HudMenuScreen::percent),
 				slider("Glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, HudMenuScreen::percent),
+				slider("Line opacity", () -> c.hitboxOpacity, v -> c.hitboxOpacity = (float) v, HudMenuScreen::percent),
+				slider("Fill", () -> c.hitboxFill / 0.4, v -> c.hitboxFill = (float) (v * 0.4), HudMenuScreen::percent),
+				cycle("Shape", () -> c.hitboxStyle, v -> c.hitboxStyle = v, "Full box", "Corners"),
+				cycle("Colors", () -> c.hitboxMode, v -> c.hitboxMode = v, "Own color", "Gradient", "Rainbow"),
+				colors("Second color", () -> c.hitboxSecondary, v -> c.hitboxSecondary = v),
 				colors(() -> c.hitboxColor, v -> c.hitboxColor = v)),
 			module("Outlines", "A colored outline around players you can see.", () -> c.outlines, v -> c.outlines = v,
+				cycle("Preset", () -> c.glowPreset, ClientScreen::glowPreset, ClientScreen.GLOW_PRESETS),
 				toggle("Glow", () -> c.outlineGlow, v -> c.outlineGlow = v),
 				slider("Thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, HudMenuScreen::percent),
 				slider("Glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, HudMenuScreen::percent),
+				slider("Glow radius", () -> c.glowRadius, v -> c.glowRadius = (float) v, HudMenuScreen::percent),
+				slider("Outer glow", () -> c.glowOuter, v -> c.glowOuter = (float) v, HudMenuScreen::percent),
+				slider("Inner glow", () -> c.glowInner, v -> c.glowInner = (float) v, HudMenuScreen::percent),
+				slider("Line opacity", () -> c.outlineOpacity, v -> c.outlineOpacity = (float) v, HudMenuScreen::percent),
+				cycle("Quality", () -> c.glowQuality, v -> c.glowQuality = v, "Low", "Medium", "High"),
+				cycle("Colors", () -> c.glowMode, v -> c.glowMode = v, "Own color", "Gradient", "Rainbow"),
+				slider("Color speed", () -> c.glowSpeed, v -> c.glowSpeed = (float) v, HudMenuScreen::percent),
+				colors("Second color", () -> c.glowSecondary, v -> c.glowSecondary = v),
 				toggle("Health colors", () -> c.outlineHealth, v -> c.outlineHealth = v),
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
 				colors(() -> c.outlineColor, v -> c.outlineColor = v)),
@@ -187,7 +201,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		)));
 		this.panels.add(new Panel("look", "Look", List.of(
 			module("UI size", "Size of the HUD and menus. 100% looks like GUI scale 3, at any GUI scale.", () -> true, v -> { },
-				slider("Size", () -> (c.uiScale - 0.6) / 1.0, v -> c.uiScale = (float) (Math.round((0.6 + v) * 20.0) / 20.0),
+				slider("Size", ClientScreen::uiSizeValue, ClientScreen::setUiSize,
 					v -> Component.literal(Math.round((Math.round((0.6 + v) * 20.0) / 20.0) * 100.0) + "%"))),
 			module("Menu opacity", "How solid the menu panels are. Lower shows more of the game.", () -> true, v -> { },
 				slider("Opacity", () -> (c.menuOpacity - 20) / 80.0, v -> c.menuOpacity = (int) Math.round(20 + v * 80),
@@ -252,9 +266,11 @@ public final class HudMenuScreen extends ZoomScreen {
 			if (!panel.placed) {
 				panel.x = x;
 				panel.y = y;
+				// pinned from now on: expanding or collapsing another panel never moves this one
+				this.remember(panel);
 			}
 			x += PANEL_W + 6;
-			rowHeight = Math.max(rowHeight, panel.height());
+			rowHeight = Math.max(rowHeight, panel.baseHeight());
 		}
 	}
 
@@ -319,7 +335,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		int x = panel.x;
 		int y = panel.y + lift;
 		int h = panel.height();
-		Ui.chip(graphics, x, y, PANEL_W, h, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
+		Ui.surface(graphics, x, y, PANEL_W, h, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
 
 		int on = 0;
 		int total = 0;
@@ -505,11 +521,11 @@ public final class HudMenuScreen extends ZoomScreen {
 		int left = buttons.get(0).x - 10 - Ui.width(brand) - 10;
 		DockButton last = buttons.get(buttons.size() - 1);
 		int right = last.x + last.w + 6;
-		Ui.chip(graphics, left, y, right - left, DOCK_H, DOCK_H / 2.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
+		Ui.surface(graphics, left, y, right - left, DOCK_H, DOCK_H / 2.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(255 * menuOpacity())), a));
 		Component hintText = Ui.medium(hint);
 		int hintW = Math.min(Ui.width(hintText), this.width - 20);
 		int hintX = (this.width - hintW - 16) / 2;
-		Ui.chip(graphics, hintX, y - 18, hintW + 16, 14, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(220 * menuOpacity())), a));
+		Ui.surface(graphics, hintX, y - 18, hintW + 16, 14, 7.0F, Ui.fade(Ui.withAlpha(0x101116, Math.round(220 * menuOpacity())), a));
 		graphics.nextStratum();
 		Ui.text(graphics, brand, left + 10, y + 5, Ui.fade(accent, a));
 		Ui.round(graphics, buttons.get(0).x - 6, y + 5, 1, DOCK_H - 10, 0.0F, Ui.fade(0x30FFFFFF, a));
@@ -543,7 +559,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		List<Slot> slots = new ArrayList<>();
 		for (Panel panel : this.panels) {
 			panel.x = Mth.clamp(panel.x, 2, Math.max(2, this.width - PANEL_W - 2));
-			panel.y = Mth.clamp(panel.y, 2, Math.max(2, this.height - HEADER - 2));
+			panel.y = Mth.clamp(panel.y, Math.min(2, this.height - panel.height() - 2), Math.max(2, this.height - HEADER - 2));
 			if (panel.collapsed) {
 				continue;
 			}
@@ -712,8 +728,9 @@ public final class HudMenuScreen extends ZoomScreen {
 
 	@Override
 	protected boolean released(MouseButtonEvent event) {
+		ClientScreen.commitUiSize();
 		if (this.dragging != null) {
-			if (!this.moved) {
+			if (!this.moved && this.pressX >= this.dragging.x + PANEL_W - 20) {
 				this.dragging.collapsed = !this.dragging.collapsed;
 			}
 			this.layout();
@@ -723,6 +740,20 @@ public final class HudMenuScreen extends ZoomScreen {
 		}
 		this.slider = null;
 		return super.released(event);
+	}
+
+	@Override
+	protected boolean scrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		Panel panel = this.panelAt(mouseX, mouseY);
+		if (panel == null || panel.collapsed) {
+			return super.scrolled(mouseX, mouseY, scrollX, scrollY);
+		}
+		// only a panel that does not fit on screen scrolls; it moves just far enough to show its top or bottom
+		int h = panel.height();
+		int y = panel.y + (int) Math.round(scrollY * 15);
+		panel.y = Mth.clamp(y, Math.min(panel.y, this.height - h - 2), Math.max(panel.y, 2));
+		this.remember(panel);
+		return true;
 	}
 
 	@Override
@@ -900,6 +931,11 @@ public final class HudMenuScreen extends ZoomScreen {
 			this.id = id;
 			this.title = title;
 			this.modules = modules;
+		}
+
+		/** Height with nothing expanded: what the default layout reserves, so it never reflows. */
+		int baseHeight() {
+			return HEADER + 2 + this.modules.size() * ROW + 4;
 		}
 
 		int height() {

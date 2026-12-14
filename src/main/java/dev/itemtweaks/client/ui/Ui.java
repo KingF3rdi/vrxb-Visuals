@@ -160,6 +160,18 @@ public final class Ui {
 		graphics.pose().popMatrix();
 	}
 
+	/**
+	 * A menu surface: dark, slightly lighter at the top, a soft shadow under it and a fine border. Menus use this
+	 * whatever the HUD style is, so they stay readable; glass is kept for the HUD styles and effects that ask for it.
+	 */
+	public static void surface(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
+		int alpha = argb >>> 24;
+		round(graphics, x - 1, y, width + 2, height + 2, radius + 1.0F, Math.round(alpha * 0.22F) << 24);
+		round(graphics, x, y + 1, width, height + 1, radius, Math.round(alpha * 0.3F) << 24);
+		roundGradient(graphics, x, y, width, height, radius, mix(argb, (alpha << 24) | 0x2A2C36, 0.35F), argb);
+		outlineRound(graphics, x, y, width, height, radius, withAlpha(0xFFFFFF, Math.round(0x16 * Math.max(0.5F, alpha / 255.0F))));
+	}
+
 	public static void outlineRound(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
 		int s = scale();
 		int t = Math.max(1, s / 2);

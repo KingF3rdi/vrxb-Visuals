@@ -157,7 +157,7 @@ public final class PreviewScreen extends Screen {
 		ClientConfig c = ClientConfig.get();
 		int px = this.panelX();
 		int py = this.panelY();
-		Ui.chip(graphics, px, py, PANEL_W, this.panelH(), 9.0F, Ui.withAlpha(0x101116, Math.round(255 * HudMenuScreen.menuOpacity())));
+		Ui.surface(graphics, px, py, PANEL_W, this.panelH(), 9.0F, Ui.withAlpha(0x101116, Math.round(255 * HudMenuScreen.menuOpacity())));
 		Ui.text(graphics, Ui.bold("Preview"), px + 12, py + 10, 0xFF000000 | c.accent);
 		Ui.small(graphics, this.font, "Drag to turn, scroll to zoom", px + 12, py + 22, 0.7F, Ui.MUTED);
 		super.render(graphics, mouseX, mouseY, partialTick);

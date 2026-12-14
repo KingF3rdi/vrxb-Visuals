@@ -110,7 +110,7 @@ public final class ColorPickerScreen extends Screen {
 		int left = this.left();
 		int top = this.top();
 		int accent = 0xFF000000 | ClientConfig.get().accent;
-		Ui.chip(graphics, left, top, 224, 196, 9.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.7F, HudMenuScreen.menuOpacity()))));
+		Ui.surface(graphics, left, top, 224, 196, 9.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.7F, HudMenuScreen.menuOpacity()))));
 		Ui.text(graphics, Ui.bold(this.name), left + 12, top + 11, Ui.TEXT);
 		graphics.nextStratum();
 

@@ -3,6 +3,7 @@
 	"package": "dev.itemtweaks.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"PostPassMixin",
 		"ItemInHandRendererMixin",
 		"LocalPlayerMixin",
 		"MultiPlayerGameModeMixin",

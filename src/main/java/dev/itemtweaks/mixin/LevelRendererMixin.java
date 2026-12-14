@@ -53,8 +53,6 @@ public class LevelRendererMixin {
 		if (!config.outlines || !id.equals(VANILLA_OUTLINE)) {
 			return id;
 		}
-		int thickness = Math.round(net.minecraft.util.Mth.clamp(config.outlineThickness, 0.0F, 1.0F) * 2.0F);
-		int glow = config.outlineGlow ? Math.round(net.minecraft.util.Mth.clamp(config.outlineGlowAmount, 0.0F, 1.0F) * 2.0F) : 0;
-		return ItemTweaks.id("entity_glow_" + thickness + "_" + glow);
+		return ItemTweaks.id("glow_v2"); // every look setting reaches the shaders live, see GlowUniforms
 	}
 }

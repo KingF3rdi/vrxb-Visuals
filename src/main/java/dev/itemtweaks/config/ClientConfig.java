@@ -90,8 +90,24 @@ public final class ClientConfig {
 	public boolean outlineGlow = true;
 	public float outlineThickness = 0.5F;
 	public float outlineGlowAmount = 0.65F;
+	/** Glow look, all live: radius 0..1 maps to 4..30 px; quality 0 low, 1 medium, 2 high; mode 0 own color, 1 gradient, 2 rainbow. */
+	public float glowRadius = 0.4F;
+	public float glowInner = 0.25F;
+	public float glowOuter = 1.0F;
+	public float outlineOpacity = 1.0F;
+	public int glowQuality = 1;
+	public int glowMode = 0;
+	public int glowSecondary = 0xB388FF;
+	public float glowSpeed = 0.4F;
+	public int glowPreset = 0;
 	public float hitboxThickness = 0.45F;
 	public float hitboxGlow = 0.6F;
+	/** 0 full box, 1 corners only; colors 0 own, 1 gradient to the second color, 2 rainbow. */
+	public int hitboxStyle = 0;
+	public int hitboxMode = 0;
+	public int hitboxSecondary = 0xB388FF;
+	public float hitboxFill = 0.06F;
+	public float hitboxOpacity = 1.0F;
 	public boolean mobsToo = false;
 
 	public boolean shieldStatus = true;
