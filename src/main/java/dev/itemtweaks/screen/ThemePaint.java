@@ -29,9 +29,9 @@ public final class ThemePaint {
 				sheen(graphics, x, y, width, height, radius, 18);
 			}
 			case GLASS -> {
-				int alpha = Math.round(Mth.clamp(theme.backgroundOpacity(), 0.0F, 1.0F) * 150.0F);
-				plate(graphics, x, y, width, height, radius, (alpha << 24) | theme.backgroundRgb(), Theme.argb(0xF7FBFF, 0.42F));
-				sheen(graphics, x + 1, y + 1, width - 2, height - 2, Math.max(0, radius - 1), 36);
+				int alpha = Math.round(Mth.clamp(theme.backgroundOpacity(), 0.0F, 1.0F) * 118.0F);
+				plate(graphics, x, y, width, height, radius, (alpha << 24) | theme.backgroundRgb(), Theme.argb(0xF7FBFF, 0.55F));
+				sheen(graphics, x + 1, y + 1, width - 2, Math.max(8, height / 3), Math.max(0, radius - 1), 52);
 			}
 		}
 	}
@@ -39,8 +39,8 @@ public final class ThemePaint {
 	public static void panel(GuiGraphics graphics, int x, int y, int width, int height) {
 		int radius = Math.min(8, Math.min(width, height) / 2);
 		shadow(graphics, x, y, width, height, radius);
-		plate(graphics, x, y, width, height, radius, 0xB8141C26, Theme.argb(0xF4F7FB, 0.28F));
-		sheen(graphics, x + 1, y + 1, Math.max(0, width - 2), Math.max(0, height - 2), Math.max(0, radius - 1), 22);
+		plate(graphics, x, y, width, height, radius, 0x8C141C28, Theme.argb(0xF7FBFF, 0.34F));
+		sheen(graphics, x + 1, y + 1, Math.max(0, width - 2), Math.max(0, Math.min(height - 2, height / 3)), Math.max(0, radius - 1), 40);
 	}
 
 	public static void button(GuiGraphics graphics, int x, int y, int width, int height, boolean hot, boolean active) {

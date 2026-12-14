@@ -26,12 +26,14 @@ public final class Ui {
 	private static final FontDescription[] BOLD = new FontDescription[4];
 	private static final FontDescription[] MEDIUM = new FontDescription[4];
 	private static final FontDescription[] LYRIC = new FontDescription[4];
+	private static final FontDescription[] CLEAN = new FontDescription[4];
 
 	static {
 		for (int i = 0; i < 4; i++) {
 			BOLD[i] = new FontDescription.Resource(ItemTweaks.id("bold_" + (i + 1)));
 			MEDIUM[i] = new FontDescription.Resource(ItemTweaks.id("medium_" + (i + 1)));
 			LYRIC[i] = new FontDescription.Resource(ItemTweaks.id("lyric_" + (i + 1)));
+			CLEAN[i] = new FontDescription.Resource(ItemTweaks.id("clean_" + (i + 1)));
 		}
 	}
 
@@ -59,6 +61,11 @@ public final class Ui {
 
 	public static MutableComponent medium(String text) {
 		FontDescription font = MEDIUM[Mth.clamp(scale(), 1, 4) - 1];
+		return Component.literal(text).withStyle(style -> style.withFont(font));
+	}
+
+	public static MutableComponent clean(String text) {
+		FontDescription font = CLEAN[Mth.clamp(scale(), 1, 4) - 1];
 		return Component.literal(text).withStyle(style -> style.withFont(font));
 	}
 
@@ -118,13 +125,13 @@ public final class Ui {
 		graphics.drawString(font, text, x, y, color, shadow);
 	}
 
-	/** A rounded rectangle in GUI units with an anti-aliased edge. */
+	/** A rounded rectangle in GUI units with an anti-aliased edge. Roundness runs from square to this radius. */
 	public static void round(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
 		if (width <= 0 || height <= 0 || (argb >>> 24) == 0) {
 			return;
 		}
 		int s = scale();
-		physicalRound(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
+		physicalRound(graphics, x * s, y * s, width * s, height * s, corner(radius, width, height) * s, argb, s);
 	}
 
 	/** A rounded rectangle in GUI units fading from top to bottom, as one element. */
@@ -135,18 +142,39 @@ public final class Ui {
 		graphics.pose().popMatrix();
 	}
 
-	/** A floating liquid-glass chip: soft shadow, see-through tinted body, bright rim and gloss (see Glass). */
+	/**
+	 * A panel. Roundness blends the corners from a small radius up to the one this call asked for,
+	 * so a menu stays a rounded window and a pill can still become a pill. It never uses half the panel.
+	 */
 	public static void chip(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
+		dev.itemtweaks.config.ClientConfig config = dev.itemtweaks.config.ClientConfig.get();
+		float usedRadius = corner(radius, width, height);
 		int s = scale();
+		if (config.hudStyle == 0) {
+			physicalRound(graphics, x * s, y * s, width * s, height * s, usedRadius * s, argb, s);
+			return;
+		}
+		// frosted: shadow and tinted body; liquid adds the rim light and gloss (textures, one element each, see Glass)
 		begin(graphics, s);
-		Glass.body(graphics, x * s, y * s, width * s, height * s, radius * s, argb, s);
+		Glass.body(graphics, x * s, y * s, width * s, height * s, usedRadius * s, argb, s, config.hudStyle == 2);
 		graphics.pose().popMatrix();
 	}
 
 	public static void outlineRound(GuiGraphics graphics, int x, int y, int width, int height, float radius, int argb) {
 		int s = scale();
 		int t = Math.max(1, s / 2);
-		physicalRoundRing(graphics, x * s, y * s, width * s, height * s, radius * s, t, argb, s);
+		physicalRoundRing(graphics, x * s, y * s, width * s, height * s, corner(radius, width, height) * s, t, argb, s);
+	}
+
+	/** 0 on the roundness slider is square. 1 is the radius this shape was drawn with, capped so a panel stays a panel. */
+	private static float corner(float designed, int width, int height) {
+		float amount = Mth.clamp(dev.itemtweaks.config.ClientConfig.get().hudRoundness, 0.0F, 1.0F);
+		float room = Math.min(width, height) / 2.0F;
+		if (room <= 2.0F) {
+			return Math.min(designed, room);
+		}
+		float full = Math.min(room, Math.max(designed, Math.min(16.0F, room)));
+		return Mth.lerp(amount, 0.0F, full);
 	}
 
 	public static void bar(GuiGraphics graphics, int x, int y, int width, float ratio, int track, int fill) {
@@ -209,6 +237,29 @@ public final class Ui {
 			graphics.fill(start, py + row, start + w, py + row + 1, color);
 		}
 		graphics.pose().popMatrix();
+	}
+
+	/** 0 is the solid default, 1 is fully glassy. */
+	public static float glassAmount() {
+		dev.itemtweaks.config.ClientConfig config = dev.itemtweaks.config.ClientConfig.get();
+		return config.hudGlass ? config.glassAmount : 0.0F;
+	}
+
+	/** The HUD background. The slider fades it from solid to see-through. */
+	public static int glass() {
+		return glass(0x101016);
+	}
+
+	public static int glass(int rgb) {
+		dev.itemtweaks.config.ClientConfig config = dev.itemtweaks.config.ClientConfig.get();
+		if (!config.hudGlass) {
+			return 0;
+		}
+		int solid = config.hudStyle == 2 ? 168 : 242;
+		int glassy = Math.round(255 * (config.hudStyle == 2 ? Math.min(config.hudOpacity, 0.46F) : config.hudOpacity));
+		float amount = config.hudStyle == 0 ? 0.0F : config.glassAmount;
+		int alpha = Math.round(Mth.lerp(amount, solid, glassy));
+		return withAlpha(rgb, alpha);
 	}
 
 	public static int withAlpha(int rgb, int alpha) {

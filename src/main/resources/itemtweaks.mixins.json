@@ -19,7 +19,10 @@
 		"ShieldHolderMixin",
 		"ItemInHandLayerMixin",
 		"SoundManagerMixin",
-		"EndCrystalRendererMixin"
+		"EndCrystalRendererMixin",
+		"ChatComponentMixin",
+		"ScreenEffectRendererMixin",
+		"ParticleEngineMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

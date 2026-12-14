@@ -17,9 +17,11 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.InteractionResult;
 
@@ -40,6 +42,8 @@ import dev.itemtweaks.screen.HudMenuScreen;
 import dev.itemtweaks.visual.Combat;
 import dev.itemtweaks.visual.CombatFx;
 import dev.itemtweaks.visual.CosmeticsLayer;
+import dev.itemtweaks.visual.Fx;
+import dev.itemtweaks.net.VrxbClient;
 import dev.itemtweaks.visual.Nametags;
 import dev.itemtweaks.visual.WorldEffects;
 
@@ -64,6 +68,7 @@ public final class ItemTweaksClient implements ClientModInitializer {
 		ModConfig.load();
 		ClientConfig.load();
 		DevShot.register();
+		VrxbClient.register();
 		KeyBindingHelper.registerKeyBinding(OPEN);
 		KeyBindingHelper.registerKeyBinding(PLAY_PAUSE);
 		KeyBindingHelper.registerKeyBinding(NEXT);
@@ -75,12 +80,24 @@ public final class ItemTweaksClient implements ClientModInitializer {
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, ItemTweaks.id("widgets"), HudRenderer::render);
 		WorldItemHighlighter.register();
 		WorldEffects.register();
+		Fx.register();
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof ChatScreen) {
 				ScreenMouseEvents.allowMouseClick(screen).register((current, event) ->
 					!(event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && Widgets.clickMusic(event.x() / Ui.zoom(), event.y() / Ui.zoom(),
 						Math.round(client.getWindow().getGuiScaledWidth() / Ui.zoom()), Math.round(client.getWindow().getGuiScaledHeight() / Ui.zoom()))));
 				ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, tickDelta) -> HudRenderer.musicOverChat(graphics, mouseX, mouseY));
+			}
+			if (screen instanceof PauseScreen) {
+				ScreenEvents.afterRender(screen).register((current, graphics, mouseX, mouseY, delta) -> {
+					if (!ClientConfig.get().pauseSkin || client.player == null) {
+						return;
+					}
+					int top = current.height / 2 - 80;
+					InventoryScreen.renderEntityInInventoryFollowsMouse(
+						graphics, current.width - 96, top, current.width - 12, top + 130, 40, 0.0625F, mouseX, mouseY, client.player
+					);
+				});
 			}
 		});
 
@@ -108,7 +125,8 @@ public final class ItemTweaksClient implements ClientModInitializer {
 			Music.tick();
 			WorldEffects.tick(client);
 			CombatFx.tick(client);
-			dev.itemtweaks.visual.KillFx.tick(client);
+			Fx.tick(client);
+			VrxbClient.hello();
 			while (PLAY_PAUSE.consumeClick()) {
 				MediaControl.send(MediaControl.Action.PLAY_PAUSE);
 			}

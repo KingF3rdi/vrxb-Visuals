@@ -80,6 +80,10 @@ public final class Glass {
 
 	/** Liquid-glass body: soft shadow, a see-through tinted body and the light on top. */
 	public static void body(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int argb, int s) {
+		body(graphics, px, py, pw, ph, radius, argb, s, true);
+	}
+
+	public static void body(GuiGraphics graphics, int px, int py, int pw, int ph, float radius, int argb, int s, boolean lit) {
 		if (pw <= 0 || ph <= 0) {
 			return;
 		}
@@ -94,7 +98,9 @@ public final class Glass {
 		int m = Math.max(2, Math.round(r * SM / (float) R));
 		nine(graphics, shadow, px - m, py - m + s, pw + m * 2, ph + m * 2, r + m, ST, R + SM, Math.round(0x90 * alpha / 255.0F) << 24);
 		fill(graphics, px, py, pw, ph, r, Ui.withAlpha(argb, Math.round(alpha * 0.62F)));
-		nine(graphics, light, px, py, pw, ph, r, T, R, Ui.withAlpha(0xFFFFFF, alpha));
+		if (lit) {
+			nine(graphics, light, px, py, pw, ph, r, T, R, Ui.withAlpha(0xFFFFFF, alpha));
+		}
 	}
 
 	private static Identifier glow;

@@ -26,57 +26,110 @@ public final class ClientConfig {
 	/** Size of the HUD and menus: 1.0 looks like Minecraft GUI scale 3, at any GUI scale (see Ui.zoom). */
 	public float uiScale = 1.0F;
 	/** How solid the menu panels are, in percent: lower lets more of the game show through. */
-	public int menuOpacity = 60;
+	public int menuOpacity = 40;
 
 	public boolean fps = true;
 	public boolean ping = true;
 	public boolean clock = true;
 	public boolean clock24h = true;
 	public boolean totems = true;
+	public boolean totemPulse = true;
+	public int totemWarnAt = 2;
+	public boolean totemHideZero = false;
+	public boolean armorWarn = true;
+
+	public boolean hudGlass = true;
+	public float hudOpacity = 0.40F;
+	/** 0 solid, 1 frosted glass, 2 liquid glass. */
+	public int hudStyle = 2;
+	/** 0 is fully solid, 1 is fully see-through. */
+	public float glassAmount = 0.82F;
+	/** 0 is square, 1 is the round corner each shape was drawn with. */
+	public float hudRoundness = 0.7F;
+	public boolean chatAvoid = true;
 
 	public boolean music = true;
 	public boolean musicIdleCard = true;
 	public boolean lyricLine = true;
 	public boolean floatingLyrics = true;
+	/** 0 screen, 1 pinned where the line started, 2 on the sky. */
+	public int lyricMode = 0;
+	/** 0 clean (Inter), 1 bold (Poppins), 2 pixel (Minecraft). */
+	public int lyricFont = 0;
+	/** 0 sweep, 1 word by word highlight, 2 words appear one by one. */
+	public int lyricStyle = 1;
+	public float lyricSize = 1.0F;
 
 	public boolean nametags = true;
-	public boolean nametagHealth = true;
 	public boolean nametagPops = true;
 	public boolean nametagBelowName = true;
 	public boolean nametagOwn = false;
+	public boolean nametagBadge = true;
 
 	public boolean targetBox = true;
+	public boolean targetHud = true;
 	public int targetColor = 0xFF5A36;
 	public boolean hitboxes = true;
 	public int hitboxColor = 0xFF8A3D;
 	public boolean outlines = true;
 	public int outlineColor = 0x6BE4FF;
 	public boolean outlineHealth = false;
+	public boolean outlineGlow = true;
+	public float outlineThickness = 0.5F;
+	public float outlineGlowAmount = 0.65F;
+	public float hitboxThickness = 0.45F;
+	public float hitboxGlow = 0.6F;
 	public boolean mobsToo = false;
+
+	public boolean shieldStatus = true;
+	public int shieldReady = 0x7CF29A;
+	public int shieldBlocking = 0x6BE4FF;
+	public int shieldDisabled = 0xFF4D4D;
+	public float shieldOpacity = 0.55F;
+	public boolean shieldGlow = true;
+	public boolean shieldOnlyMine = false;
 	public boolean hitMarker = true;
 	public boolean damageNumbers = true;
 
-	public boolean crystalGlow = true;
-	public int crystalGlowColor = 0xC77DFF;
-	public float crystalGlowSize = 1.0F;
+	public int hitEffect = 1;
+	public int killEffect = 1;
+	public int maceEffect = 1;
+	public int effectColor = 0xFF5A36;
 
-	public boolean killEffect = true;
-	public int killEffectColor = 0x6BE4FF;
+	public boolean crosshair = true;
+	public int crosshairStyle = 0;
+	public int crosshairColor = 0xFFFFFF;
+	public float crosshairSize = 0.5F;
+	public float crosshairGap = 0.4F;
+	public boolean crosshairOutline = true;
+	public boolean crosshairDynamic = true;
+	public boolean crosshairTarget = true;
+	public boolean crosshairCooldown = true;
 
-	public boolean shieldStatus = true;
-	public int shieldReadyColor = 0x7CF29A;
-	public int shieldBlockingColor = 0x6BE4FF;
-	public int shieldDisabledColor = 0xFF5D5D;
-	/** Held shield opacity in percent; below 100 you can see through it. */
-	public int shieldOpacity = 55;
-	public boolean shieldGlow = true;
-	public boolean shieldOwnOnly = false;
+	public int shieldSound = 1;
+	public float shieldVolume = 0.8F;
+	public boolean shieldPopup = true;
+	public int hitSound = 0;
+	public int killSound = 2;
+	public float effectVolume = 0.7F;
+
+	public boolean cleanExplosions = true;
+	public boolean noHurtCam = false;
+	public boolean lowFire = true;
+	public boolean lowShield = true;
+	public boolean markDroppedItems = false;
+	public boolean pauseSkin = true;
 
 	public boolean animations = true;
+	public float animationSpeed = 0.5F;
+	public boolean menuAnimations = true;
 
 	public boolean timeChanger = false;
 	public int time = 12600;
 
+	public boolean crown = false;
+	public int crownColor = 0xFFD45A;
+	public int trailStyle = 0;
 	public boolean hat = true;
 	public int hatColor = 0xE0343F;
 	public boolean halo = false;
@@ -84,6 +137,9 @@ public final class ClientConfig {
 	public boolean wings = true;
 	public int wingsColor = 0xC8202E;
 	public boolean trail = false;
+	public boolean crystalGlow = true;
+	public int crystalColor = 0xE85CFF;
+	public float crystalGlowSize = 1.0F;
 
 	public Map<String, float[]> anchors = new LinkedHashMap<>();
 	/** Menu panel id to {x, y, collapsed}. */
@@ -91,6 +147,11 @@ public final class ClientConfig {
 
 	public static ClientConfig get() {
 		return current;
+	}
+
+	/** Multiplier for animation speed, 0.5x to 2x around the middle of the slider. */
+	public float animSpeed() {
+		return (float) Math.pow(2.0, (this.animationSpeed - 0.5) * 2.0);
 	}
 
 	static void migrate(Path target, String oldName) {
@@ -123,6 +184,30 @@ public final class ClientConfig {
 				current.panels = new LinkedHashMap<>();
 			}
 			current.time = Math.floorMod(current.time, 24000);
+			current.hudOpacity = clamp01(current.hudOpacity);
+			current.hudStyle = Math.floorMod(current.hudStyle, 3);
+			current.glassAmount = clamp01(current.glassAmount);
+			current.hudRoundness = clamp01(current.hudRoundness);
+			if (current.hudStyle == 0 && current.glassAmount == 0.0F) {
+				current.hudStyle = 2;
+				current.glassAmount = 0.82F;
+				if (current.hudRoundness == 0.0F) {
+					current.hudRoundness = 0.7F;
+				}
+			}
+			if (current.hudStyle == 1 && current.glassAmount == 0.0F) {
+				current.glassAmount = 1.0F;
+			}
+			if (current.hudStyle == 2 && current.glassAmount == 0.0F) {
+				current.glassAmount = 0.82F;
+			}
+			current.lyricSize = Math.max(0.5F, Math.min(1.5F, current.lyricSize));
+			current.shieldOpacity = clamp01(current.shieldOpacity);
+			current.outlineThickness = clamp01(current.outlineThickness);
+			current.outlineGlowAmount = clamp01(current.outlineGlowAmount);
+			current.hitboxThickness = clamp01(current.hitboxThickness);
+			current.hitboxGlow = clamp01(current.hitboxGlow);
+			current.totemWarnAt = Math.max(0, Math.min(8, current.totemWarnAt));
 		} catch (IOException | JsonParseException exception) {
 			ItemTweaks.LOGGER.error("Could not read config/vrxb Visuals/client.json. Using defaults.", exception);
 			current = new ClientConfig();

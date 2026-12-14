@@ -39,7 +39,7 @@ public final class CrystalGlow {
 		poseStack.mulPose(camera.orientation);
 		float pulse = 1.0F + 0.08F * Mth.sin(state.ageInTicks * 0.25F);
 		float outer = 1.05F * Mth.clamp(c.crystalGlowSize, 0.3F, 3.0F) * pulse;
-		int rgb = c.crystalGlowColor;
+		int rgb = c.crystalColor;
 		collector.submitCustomGeometry(poseStack, RenderTypes.eyes(Glass.glowTexture()), (pose, buffer) -> {
 			quad(buffer, pose, outer, scale(rgb, 0.55F));
 			quad(buffer, pose, outer * 0.45F, scale(rgb, 0.9F));

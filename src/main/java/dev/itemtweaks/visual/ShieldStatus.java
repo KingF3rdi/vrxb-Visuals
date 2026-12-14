@@ -50,9 +50,12 @@ public final class ShieldStatus {
 		if (minecraft.level == null || sound.getIdentifier() == null || !sound.getIdentifier().getPath().equals("item.shield.break")) {
 			return;
 		}
-		Player nearest = null;
+		LivingEntity nearest = null;
 		double best = 4.0 * 4.0;
-		for (Player player : minecraft.level.players()) {
+		for (var entity : minecraft.level.entitiesForRendering()) {
+			if (!(entity instanceof LivingEntity player) || !(isShield(player.getMainHandItem()) || isShield(player.getOffhandItem()))) {
+				continue;
+			}
 			double d = player.distanceToSqr(sound.getX(), sound.getY(), sound.getZ());
 			if (d < best) {
 				best = d;
@@ -94,11 +97,18 @@ public final class ShieldStatus {
 		if (!c.shieldStatus || holder == null) {
 			return null;
 		}
-		if (c.shieldOwnOnly && holder != Minecraft.getInstance().player) {
+		if (c.shieldOnlyMine && holder != Minecraft.getInstance().player) {
 			return null;
 		}
-		int rgb = disabled(holder) ? c.shieldDisabledColor : holder.isBlocking() ? c.shieldBlockingColor : c.shieldReadyColor;
-		int alpha = Math.max(8, Math.min(255, Math.round(c.shieldOpacity / 100.0F * 255.0F)));
+		int rgb;
+		if (holder.isBlocking()) {
+			// raising it again means it works: a bot that blocks right away should not stay red
+			BROKEN_UNTIL.remove(holder.getUUID());
+			rgb = c.shieldBlocking;
+		} else {
+			rgb = disabled(holder) ? c.shieldDisabled : c.shieldReady;
+		}
+		int alpha = Math.max(8, Math.min(255, Math.round(c.shieldOpacity * 255.0F)));
 		return (alpha << 24) | (rgb & 0xFFFFFF);
 	}
 

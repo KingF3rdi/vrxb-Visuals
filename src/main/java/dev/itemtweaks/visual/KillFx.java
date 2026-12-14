@@ -31,37 +31,16 @@ public final class KillFx {
 	}
 
 	private static final List<Burst> BURSTS = new ArrayList<>();
-	private static int watchId = -1;
-	private static Vec3 watchPos = Vec3.ZERO;
-	private static float watchHeight;
-	private static float watchHealth;
 
 	private KillFx() {
 	}
 
-	/** Watches your current target; when it dies (or vanishes nearly dead), a burst starts where it stood. */
-	public static void tick(Minecraft minecraft) {
-		if (!ClientConfig.get().killEffect || minecraft.level == null) {
-			watchId = -1;
-			return;
+	/** A burst centered at the body, with the ripple on the ground at groundY. */
+	public static void burst(Vec3 center, float groundY) {
+		BURSTS.add(new Burst(center, groundY, System.currentTimeMillis()));
+		if (BURSTS.size() > 8) {
+			BURSTS.remove(0);
 		}
-		LivingEntity target = Combat.target();
-		if (target != null) {
-			watchId = target.getId();
-			watchPos = target.position();
-			watchHeight = target.getBbHeight();
-			watchHealth = target.getHealth();
-			return;
-		}
-		if (watchId < 0) {
-			return;
-		}
-		Entity entity = minecraft.level.getEntity(watchId);
-		boolean died = entity instanceof LivingEntity living ? living.isDeadOrDying() : watchHealth <= 4.0F;
-		if (died) {
-			BURSTS.add(new Burst(watchPos.add(0.0, watchHeight / 2.0, 0.0), (float) watchPos.y, System.currentTimeMillis()));
-		}
-		watchId = -1;
 	}
 
 	public static void render(WorldRenderContext context) {
@@ -70,7 +49,7 @@ public final class KillFx {
 		}
 		Minecraft minecraft = Minecraft.getInstance();
 		Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
-		int rgb = ClientConfig.get().killEffectColor;
+		int rgb = ClientConfig.get().effectColor;
 		long now = System.currentTimeMillis();
 		VertexConsumer buffer = context.consumers().getBuffer(RenderTypes.debugQuads());
 		PoseStack.Pose pose = context.matrices().last();

@@ -22,6 +22,12 @@ public final class HudRenderer {
 		int h = Math.round(graphics.guiHeight() / zoom);
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(zoom, zoom);
+		int[] chat = ChatArea.rect(graphics.guiWidth(), graphics.guiHeight());
+		if (chat != null) {
+			for (int i = 0; i < 4; i++) {
+				chat[i] = Math.round(chat[i] / zoom);
+			}
+		}
 		for (HudWidget widget : Widgets.ALL) {
 			if (widget == Widgets.ARMOR || !widget.enabled() || !widget.visible()) {
 				continue;
@@ -29,7 +35,8 @@ public final class HudRenderer {
 			if (debug && (widget == Widgets.FPS || widget == Widgets.PING)) {
 				continue;
 			}
-			int[] position = widget.position(w, h, false);
+			widget.updateAvoid(chat, w, h);
+			int[] position = widget.shown(w, h);
 			widget.render(graphics, position[0], position[1], false);
 			graphics.nextStratum();
 		}

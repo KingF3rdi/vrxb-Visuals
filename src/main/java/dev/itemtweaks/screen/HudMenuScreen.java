@@ -11,6 +11,7 @@ import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -73,19 +74,36 @@ public final class HudMenuScreen extends ZoomScreen {
 		ClientConfig c = ClientConfig.get();
 		this.panels.clear();
 		this.panels.add(new Panel("hud", "HUD", List.of(
-			module("FPS", "Frames per second in a glass pill.", () -> c.fps, v -> c.fps = v),
+			group("Look", "Default is solid. Glassy and Liquid raise the glass. Roundness opens the corners up to the shape each widget was drawn with.",
+				cycle("Style", () -> c.hudStyle, v -> {
+					c.hudStyle = v;
+					c.glassAmount = v == 0 ? 0.0F : v == 2 ? 0.75F : 1.0F;
+				}, "Default", "Glassy", "Liquid glass"),
+				slider("Glass", () -> c.glassAmount, v -> c.glassAmount = (float) v, HudMenuScreen::percent),
+				slider("Opacity", () -> c.hudOpacity, v -> c.hudOpacity = (float) v, HudMenuScreen::percent),
+				slider("Roundness", () -> c.hudRoundness, v -> c.hudRoundness = (float) v, HudMenuScreen::percent)),
+			module("FPS", "Frames per second in a pill.", () -> c.fps, v -> c.fps = v),
 			module("Ping & TPS", "Your latency and the server's ticks per second.", () -> c.ping, v -> c.ping = v),
 			module("Clock", "Local time and how long you have been on.", () -> c.clock, v -> c.clock = v,
 				toggle("24-hour time", () -> c.clock24h, v -> c.clock24h = v)),
-			module("Totems", "Totems left in your whole inventory.", () -> c.totems, v -> c.totems = v),
+			module("Totems", "Totems left in your whole inventory.", () -> c.totems, v -> c.totems = v,
+				toggle("Pulse", () -> c.totemPulse, v -> c.totemPulse = v),
+				toggle("Hide at zero", () -> c.totemHideZero, v -> c.totemHideZero = v),
+				slider("Warn at", () -> c.totemWarnAt / 8.0, v -> c.totemWarnAt = (int) Math.round(v * 8), ratio -> Component.literal(Integer.toString((int) Math.round(ratio * 8))))),
 			module("Armor", "Worn armor with durability.", ModConfig::armorHud, ModConfig::setArmorHud,
-				toggle("Hotbar layout", () -> ModConfig.armorLayout() == ArmorHudOptions.Layout.HOTBAR,
-					v -> ModConfig.setArmorLayout(v ? ArmorHudOptions.Layout.HOTBAR : ArmorHudOptions.Layout.LIST)),
-				slider("Durability", () -> ModConfig.armorReadout().ordinal() / (double) (ArmorHudOptions.Readout.values().length - 1),
-					v -> ModConfig.setArmorReadout(ArmorHudOptions.Readout.values()[(int) Math.round(v * (ArmorHudOptions.Readout.values().length - 1))]),
-					v -> Component.literal(ArmorHudOptions.Readout.values()[(int) Math.round(v * (ArmorHudOptions.Readout.values().length - 1))].name().toLowerCase(java.util.Locale.ROOT))),
-				toggle("Text background", ModConfig::armorTextBackground, ModConfig::setArmorTextBackground)),
-			module("Animations", "Slides, fades, and pulses on the HUD and the target box.", () -> c.animations, v -> c.animations = v),
+				cycle("Layout", () -> ModConfig.armorLayout().ordinal(), v -> {
+					ModConfig.setArmorLayout(ArmorHudOptions.Layout.values()[v]);
+					ModConfig.save();
+				}, "List", "Hotbar"),
+				cycle("Durability", () -> ModConfig.armorReadout().ordinal(), v -> {
+					ModConfig.setArmorReadout(ArmorHudOptions.Readout.values()[v]);
+					ModConfig.save();
+				}, "Number", "Bar", "Percent"),
+				toggle("Warn when low", () -> c.armorWarn, v -> c.armorWarn = v)),
+			module("Animations", "Slides, fades, and pulses on the HUD, the menu, and the target box.", () -> c.animations, v -> c.animations = v,
+				toggle("Menu motion", () -> c.menuAnimations, v -> c.menuAnimations = v),
+				slider("Speed", () -> c.animationSpeed, v -> c.animationSpeed = (float) v, HudMenuScreen::percent)),
+			module("Chat clear", "HUD modules slide up so chat does not cover them.", () -> c.chatAvoid, v -> c.chatAvoid = v),
 			action("Edit layout", "Drag every widget where you want it.", () -> this.minecraft.setScreen(new HudEditorScreen(this)))
 		)));
 		this.panels.add(new Panel("music", "Music", List.of(
@@ -96,13 +114,17 @@ public final class HudMenuScreen extends ZoomScreen {
 				setAction("Next song", () -> MediaControl.send(MediaControl.Action.NEXT)),
 				setAction("Previous song", () -> MediaControl.send(MediaControl.Action.PREVIOUS))),
 			module("Floating lyrics", "Each line pops up on screen as it is sung.", () -> c.floatingLyrics, v -> c.floatingLyrics = v,
+				cycle("Place", () -> c.lyricMode, v -> c.lyricMode = v, "Screen", "Pinned", "Sky"),
+				cycle("Font", () -> c.lyricFont, v -> c.lyricFont = v, "Clean", "Bold", "Pixel"),
+				cycle("Words", () -> c.lyricStyle, v -> c.lyricStyle = v, "Sweep", "Word by word", "Words appear"),
+				slider("Size", () -> (c.lyricSize - 0.5) / 1.0, v -> c.lyricSize = (float) (0.5 + v), ratio -> Component.literal(Math.round((0.5 + ratio) * 100) + "%")),
 				colors(() -> c.accent, v -> c.accent = v))
 		)));
 		this.panels.add(new Panel("nametags", "Nametags", List.of(
-			module("Nametags", "Rounded tags that replace player names.", () -> c.nametags, v -> c.nametags = v,
-				toggle("Health", () -> c.nametagHealth, v -> c.nametagHealth = v),
+			module("Nametags", "Rounded tags. Pop numbers come from TotemCounter.", () -> c.nametags, v -> c.nametags = v,
 				toggle("Totem pops", () -> c.nametagPops, v -> c.nametagPops = v),
-				toggle("Below name", () -> c.nametagBelowName, v -> c.nametagBelowName = v)),
+				toggle("Below name", () -> c.nametagBelowName, v -> c.nametagBelowName = v),
+				toggle("V badge", () -> c.nametagBadge, v -> c.nametagBadge = v)),
 			module("Own nametag", "See your own tag in third person.", () -> c.nametagOwn, v -> c.nametagOwn = v)
 		)));
 		this.panels.add(new Panel("combat", "Combat", List.of(
@@ -110,27 +132,40 @@ public final class HudMenuScreen extends ZoomScreen {
 				colors(() -> c.targetColor, v -> c.targetColor = v)),
 			module("Hitboxes", "Glowing boxes on players you can see. Gold burst on a totem pop.", () -> c.hitboxes, v -> c.hitboxes = v,
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
+				slider("Thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, HudMenuScreen::percent),
+				slider("Glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, HudMenuScreen::percent),
 				colors(() -> c.hitboxColor, v -> c.hitboxColor = v)),
 			module("Outlines", "A colored outline around players you can see.", () -> c.outlines, v -> c.outlines = v,
+				toggle("Glow", () -> c.outlineGlow, v -> c.outlineGlow = v),
+				slider("Thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, HudMenuScreen::percent),
+				slider("Glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, HudMenuScreen::percent),
 				toggle("Health colors", () -> c.outlineHealth, v -> c.outlineHealth = v),
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
 				colors(() -> c.outlineColor, v -> c.outlineColor = v)),
 			module("Hit marker", "Ticks spring out from the crosshair when you land a hit.", () -> c.hitMarker, v -> c.hitMarker = v),
 			module("Damage numbers", "Damage floats up off whoever gets hurt.", () -> c.damageNumbers, v -> c.damageNumbers = v),
-			module("Crystal glow", "A soft glow in your color around every end crystal's core.", () -> c.crystalGlow, v -> c.crystalGlow = v,
-				colors(() -> c.crystalGlowColor, v -> c.crystalGlowColor = v),
-				slider("Size", () -> (c.crystalGlowSize - 0.4) / 1.6, v -> c.crystalGlowSize = (float) (0.4 + v * 1.6),
-					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%"))),
-			module("Kill effect", "A liquid-glass bubble and ripple where someone you hit dies. No particles.", () -> c.killEffect, v -> c.killEffect = v,
-				colors(() -> c.killEffectColor, v -> c.killEffectColor = v)),
-			module("Shield status", "Held shields glow by state: ready, blocking, or disabled by an axe.", () -> c.shieldStatus, v -> c.shieldStatus = v,
-				colors("Ready", () -> c.shieldReadyColor, v -> c.shieldReadyColor = v),
-				colors("Blocking", () -> c.shieldBlockingColor, v -> c.shieldBlockingColor = v),
-				colors("Disabled", () -> c.shieldDisabledColor, v -> c.shieldDisabledColor = v),
-				slider("Opacity", () -> (c.shieldOpacity - 10) / 90.0, v -> c.shieldOpacity = (int) Math.round(10 + v * 90),
-					v -> Component.literal(Math.round(10 + v * 90) + "%")),
+			module("Shield status", "Colors a shield green when it is ready, blue while blocking, and red when it is disabled.", () -> c.shieldStatus, v -> c.shieldStatus = v,
+				colors("Ready", () -> c.shieldReady, v -> c.shieldReady = v),
+				colors("Blocking", () -> c.shieldBlocking, v -> c.shieldBlocking = v),
+				colors("Disabled", () -> c.shieldDisabled, v -> c.shieldDisabled = v),
+				slider("Opacity", () -> c.shieldOpacity, v -> c.shieldOpacity = (float) v, HudMenuScreen::percent),
 				toggle("Glow", () -> c.shieldGlow, v -> c.shieldGlow = v),
-				toggle("Only mine", () -> c.shieldOwnOnly, v -> c.shieldOwnOnly = v))
+				toggle("Only mine", () -> c.shieldOnlyMine, v -> c.shieldOnlyMine = v)),
+			group("Shield break", "Replaces the vanilla shield-break sound.",
+				cycle("Sound", () -> c.shieldSound, v -> c.shieldSound = v, dev.itemtweaks.visual.Cue.SHIELDS),
+				slider("Volume", () -> c.shieldVolume, v -> c.shieldVolume = (float) v, HudMenuScreen::percent)),
+			group("Effects", "Hit, kill, and mace bursts. Preview them on your skin.",
+				cycle("Hit", () -> c.hitEffect, v -> c.hitEffect = v, dev.itemtweaks.visual.Fx.HITS),
+				cycle("Kill", () -> c.killEffect, v -> c.killEffect = v, dev.itemtweaks.visual.Fx.KILLS),
+				cycle("Mace", () -> c.maceEffect, v -> c.maceEffect = v, dev.itemtweaks.visual.Fx.MACES),
+				cycle("Hit sound", () -> c.hitSound, v -> c.hitSound = v, dev.itemtweaks.visual.Cue.HITS),
+				cycle("Kill sound", () -> c.killSound, v -> c.killSound = v, dev.itemtweaks.visual.Cue.KILLS),
+				colors(() -> c.effectColor, v -> c.effectColor = v),
+				setAction("Preview on your skin", () -> this.minecraft.setScreen(new PreviewScreen(this)))),
+			module("Crystal glow", "A glowing outline and a soft light around the core.", () -> c.crystalGlow, v -> c.crystalGlow = v,
+				colors(() -> c.crystalColor, v -> c.crystalColor = v),
+				slider("Size", () -> (c.crystalGlowSize - 0.4) / 1.6, v -> c.crystalGlowSize = (float) (0.4 + v * 1.6),
+					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%")))
 		)));
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
 			module("Hat", "A voxel Santa hat. Only you can see cosmetics.", () -> c.hat, v -> c.hat = v,
@@ -152,7 +187,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		this.panels.add(new Panel("items", "Items", List.of(
 			action("No pull-out", "Choose items that skip the raise animation.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.PULL_OUT))),
-			action("Highlighter", "Choose items that get a colored marker in inventories and on the ground.",
+			action("Highlighter", "Choose items that get a colored marker in your inventory.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.HIGHLIGHT))),
 			module("Marker look", "Style and opacity of every highlighted item: solid, glow or glass.", () -> true, v -> { },
 				slider("Style", () -> markerShape().ordinal() / 2.0,
@@ -162,7 +197,15 @@ public final class HudMenuScreen extends ZoomScreen {
 					v -> Component.literal(Math.round(v * 100) + "%"))),
 			action("Drop protection", "Choose items that cannot be dropped.",
 				() -> this.minecraft.setScreen(new ItemPickerScreen(this, ItemPickerScreen.Mode.DROP))),
-			module("Leave confirm", "Asks before you disconnect or save and quit.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm)
+			module("Leave confirm", "Asks before you disconnect or save and quit.", ModConfig::leaveConfirm, ModConfig::setLeaveConfirm),
+			module("Mark dropped items", "Off by default. A mark on items on the ground.", () -> c.markDroppedItems, v -> c.markDroppedItems = v)
+		)));
+		this.panels.add(new Panel("game", "Game", List.of(
+			module("No hurt camera", "The view stays still when you take damage.", () -> c.noHurtCam, v -> c.noHurtCam = v),
+			module("Low fire", "Fire sits lower so you can see.", () -> c.lowFire, v -> c.lowFire = v),
+			module("Low shield", "Your shield sits lower while you block.", () -> c.lowShield, v -> c.lowShield = v),
+			module("Clean explosions", "Hides the explosion cloud from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v),
+			module("Pause skin", "Your skin stands on the pause screen.", () -> c.pauseSkin, v -> c.pauseSkin = v)
 		)));
 		this.panels.add(new Panel("world", "World", List.of(
 			module("Time changer", "Your own time of day. The server is not changed.", () -> c.timeChanger, v -> c.timeChanger = v,
@@ -212,7 +255,12 @@ public final class HudMenuScreen extends ZoomScreen {
 	}
 
 	private float ease(int index) {
-		long age = System.currentTimeMillis() - this.openedAt - index * 35L;
+		ClientConfig config = ClientConfig.get();
+		if (!config.menuAnimations) {
+			return 1.0F;
+		}
+		float speed = Math.max(0.35F, config.animSpeed());
+		long age = (long) ((System.currentTimeMillis() - this.openedAt) * speed) - index * 35L;
 		float t = Mth.clamp(age / 220.0F, 0.0F, 1.0F);
 		float inv = 1.0F - t;
 		return 1.0F - inv * inv * inv;
@@ -236,8 +284,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		for (int i = 0; i < this.panels.size(); i++) {
 			Panel panel = this.panels.get(i);
 			float a = this.ease(this.order(panel));
-			int lift = Math.round((1.0F - a) * 12.0F);
-			this.renderPanel(graphics, panel, slots, hovered, lift, a, accent);
+			this.renderPanel(graphics, panel, slots, hovered, 0, a, accent);
 			graphics.nextStratum();
 		}
 
@@ -313,7 +360,15 @@ public final class HudMenuScreen extends ZoomScreen {
 		if (module.on == null) {
 			Ui.round(graphics, x, y, w, h, 4.0F, Ui.fade(hot ? 0x1CFFFFFF : 0x0AFFFFFF, a));
 			Ui.text(graphics, Ui.medium(module.name), x + 7, y + 3, Ui.fade(Ui.TEXT, a));
-			Ui.text(graphics, Ui.medium("\u203a"), x + w - 9, y + 3, Ui.fade(hot ? accent : Ui.MUTED, a));
+			if (module.settings.isEmpty()) {
+				Ui.text(graphics, Ui.medium("\u203a"), x + w - 9, y + 3, Ui.fade(hot ? accent : Ui.MUTED, a));
+			} else {
+				boolean open = EXPANDED.contains(module.key());
+				int color = Ui.fade(open ? accent : 0x90FFFFFF, a);
+				for (int i = 0; i < 3; i++) {
+					Ui.dot(graphics, x + w - 11 + i * 2.5F, y + h / 2.0F, 0.75F, color);
+				}
+			}
 			return;
 		}
 		boolean enabled = module.on.getAsBoolean();
@@ -338,7 +393,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		int x = slot.x;
 		int w = slot.w;
 		if (slot.first) {
-			Ui.round(graphics, x, y - 1, w, slot.groupHeight + 1, 4.0F, Ui.fade(0x34000000, a));
+			Ui.round(graphics, x, y - 1, w, slot.groupHeight + 1, 4.0F, Ui.fade(0xF012141A, a));
 		}
 		switch (setting.kind) {
 			case TOGGLE -> {
@@ -349,7 +404,8 @@ public final class HudMenuScreen extends ZoomScreen {
 				Ui.dot(graphics, value ? sx + 10.5F : sx + 3.5F, y + 6.5F, 2.5F, Ui.fade(value ? 0xFF0B0D12 : 0xFFE6E8EE, a));
 			}
 			case ACTION -> {
-				Ui.small(graphics, this.font, setting.name, x + 8, y + 3.5F, 0.72F, Ui.fade(hot ? accent : 0xFFC4C8D2, a));
+				String action = setting.valueLabel == null ? setting.name : setting.name + ": " + setting.valueLabel.get();
+				Ui.small(graphics, this.font, Ui.fit(this.font, action, Math.round((w - 18) / 0.72F)), x + 8, y + 3.5F, 0.72F, Ui.fade(hot ? accent : 0xFFC4C8D2, a));
 				Ui.small(graphics, this.font, "\u203a", x + w - 10, y + 3, 0.8F, Ui.fade(hot ? accent : Ui.MUTED, a));
 			}
 			case COLORS -> {
@@ -421,7 +477,7 @@ public final class HudMenuScreen extends ZoomScreen {
 
 	private void renderDock(GuiGraphics graphics, int mouseX, int mouseY, int accent, String hint) {
 		float a = this.ease(3);
-		int y = this.dockY() + Math.round((1.0F - a) * 10.0F);
+		int y = this.dockY();
 		List<DockButton> buttons = this.dockButtons();
 		Component brand = Ui.bold("vrxb");
 		int left = buttons.get(0).x - 10 - Ui.width(brand) - 10;
@@ -679,6 +735,14 @@ public final class HudMenuScreen extends ZoomScreen {
 		return new Module(name, description, on, set, null, List.of(settings));
 	}
 
+	private static Module group(String name, String description, Setting... settings) {
+		return new Module(name, description, null, null, () -> {
+			if (!EXPANDED.remove(name)) {
+				EXPANDED.add(name);
+			}
+		}, List.of(settings));
+	}
+
 	private static Module action(String name, String description, Runnable run) {
 		return new Module(name, description, null, null, run, List.of());
 	}
@@ -718,6 +782,17 @@ public final class HudMenuScreen extends ZoomScreen {
 		return setting;
 	}
 
+	private static Component percent(double ratio) {
+		return Component.literal(Math.round(ratio * 100.0) + "%");
+	}
+
+	private static Setting cycle(String name, IntSupplier getter, IntConsumer setter, String... options) {
+		Setting setting = new Setting(Kind.ACTION, name);
+		setting.valueLabel = () -> options[Math.floorMod(getter.getAsInt(), options.length)];
+		setting.run = () -> setter.accept(Math.floorMod(getter.getAsInt() + 1, options.length));
+		return setting;
+	}
+
 	private static Setting setAction(String name, Runnable run) {
 		Setting setting = new Setting(Kind.ACTION, name);
 		setting.run = run;
@@ -725,13 +800,9 @@ public final class HudMenuScreen extends ZoomScreen {
 	}
 
 	private static Setting colors(IntSupplier getter, IntConsumer setter) {
-		Setting setting = new Setting(Kind.COLORS, "Color");
-		setting.color = getter;
-		setting.setColor = setter;
-		return setting;
+		return colors("Color", getter, setter);
 	}
 
-	/** A color row with its name on the left, for modules with more than one color. */
 	private static Setting colors(String name, IntSupplier getter, IntConsumer setter) {
 		Setting setting = new Setting(Kind.COLORS, name);
 		setting.color = getter;
@@ -766,6 +837,7 @@ public final class HudMenuScreen extends ZoomScreen {
 		BooleanSupplier bool;
 		Consumer<Boolean> setBool;
 		Runnable run;
+		Supplier<String> valueLabel;
 		IntSupplier color;
 		IntConsumer setColor;
 		DoubleSupplier value;
