@@ -180,6 +180,8 @@ public final class ClientConfig {
 	public boolean crystals = false;
 	public int crystalsColor = 0xB388FF;
 	public boolean trail = false;
+	public boolean scarf = false;
+	public int scarfColor = 0x3D6BFF;
 	public boolean crystalGlow = true;
 	public int crystalColor = 0xE85CFF;
 	public float crystalGlowSize = 1.0F;

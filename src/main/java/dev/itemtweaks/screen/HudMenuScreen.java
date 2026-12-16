@@ -194,8 +194,12 @@ public final class HudMenuScreen extends ZoomScreen {
 					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%")))
 		)));
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
-			module("Hat", "A voxel Santa hat. Only you can see cosmetics.", () -> c.hat, v -> c.hat = v,
+			action("Wardrobe", "Try cosmetics and effects on a model you can spin.",
+				() -> this.minecraft.setScreen(new PreviewScreen(this))),
+			module("Beanie", "A knitted beanie with a pom-pom. Only you can see cosmetics.", () -> c.hat, v -> c.hat = v,
 				colors(() -> c.hatColor, v -> c.hatColor = v)),
+			module("Scarf", "A chunky knit scarf with fringed ends that swing as you walk.", () -> c.scarf, v -> c.scarf = v,
+				colors(() -> c.scarfColor, v -> c.scarfColor = v)),
 			module("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v,
 				cycle("Style", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"),
 				colors(() -> c.wingsColor, v -> c.wingsColor = v)),

@@ -5,7 +5,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
@@ -18,7 +17,11 @@ import net.minecraft.util.Mth;
 
 import dev.itemtweaks.config.ClientConfig;
 
-/** Client-side cosmetics drawn on your own player: a voxel hat, a halo, and bat wings. Other players never see them. */
+/**
+ * Client-side cosmetics drawn on your own player: a knitted beanie, a scarf, a halo, wings and orbiting crystals.
+ * Other players never see them. Clothes are real geometry (ribs, folds, stitches) with fabric shading, and the
+ * loose parts (pom-pom, scarf ends) swing as you walk.
+ */
 public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 	private static final float PX = 1.0F / 16.0F;
 
@@ -34,6 +37,11 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		}
 		ClientConfig config = ClientConfig.get();
 		PlayerModel model = this.getParentModel();
+		// loose cloth bounces twice per stride and drifts a little in the air when you stand still
+		float stride = state.walkAnimationPos * 0.6662F;
+		float speed = Math.min(1.0F, state.walkAnimationSpeed);
+		float bounce = Mth.sin(stride * 2.0F) * speed * 0.6F + Mth.sin(state.ageInTicks * 0.05F) * 0.12F;
+		float swing = Mth.sin(stride) * speed * 0.7F;
 
 		if (config.hat || config.halo) {
 			poseStack.pushPose();
@@ -41,7 +49,7 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 			model.head.translateAndRotate(poseStack);
 			boolean helmet = !state.headEquipment.isEmpty();
 			if (config.hat) {
-				submitHat(poseStack, collector, config.hatColor, helmet);
+				submitBeanie(poseStack, collector, config.hatColor, helmet, bounce, swing);
 			}
 			if (config.halo) {
 				submitHalo(poseStack, collector, config.haloColor, state.ageInTicks, helmet || config.hat);
@@ -49,14 +57,22 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 			poseStack.popPose();
 		}
 
+		if (config.scarf) {
+			poseStack.pushPose();
+			model.root().translateAndRotate(poseStack);
+			model.body.translateAndRotate(poseStack);
+			submitScarf(poseStack, collector, config.scarfColor, !state.chestEquipment.isEmpty(), bounce, swing);
+			poseStack.popPose();
+		}
+
 		if (config.wings && !state.isFallFlying && state.chestEquipment.getItem() != net.minecraft.world.item.Items.ELYTRA) {
 			poseStack.pushPose();
 			model.root().translateAndRotate(poseStack);
 			model.body.translateAndRotate(poseStack);
-			float speed = state.isCrouching ? 0.08F : 0.16F;
-			float flap = Mth.sin(state.ageInTicks * speed) * 0.5F + 0.5F;
+			float flapSpeed = state.isCrouching ? 0.08F : 0.16F;
+			float flap = Mth.sin(state.ageInTicks * flapSpeed) * 0.5F + 0.5F;
 			if (config.wingStyle == 1) {
-				submitWings(poseStack, collector, config.wingsColor, flap);
+				submitBatWings(poseStack, collector, config.wingsColor, flap);
 			} else {
 				submitCrystalWings(poseStack, collector, config.wingsColor, 0.4F + flap * 0.3F, state.ageInTicks);
 			}
@@ -71,12 +87,6 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		}
 	}
 
-	private static final Mesh.Material FUR = new Mesh.Material(0xF4F4F4, 1.0F, 0.0F, 0.08F, 6.0F, 0.55F, 0.05F, 0.0F);
-
-	private static Mesh.Material fabric(int rgb) {
-		return new Mesh.Material(rgb, 1.0F, 0.0F, 0.35F, 18.0F, 0.3F, 0.0F, 0.0F);
-	}
-
 	/** Additive glow: emissive only, its alpha sets the strength. */
 	private static Mesh.Material glow(int rgb, float strength) {
 		return new Mesh.Material(rgb, Mth.clamp(strength, 0.0F, 1.0F), 0.0F, 0.0F, 1.0F, 0.0F, 0.9F, 0.0F);
@@ -89,36 +99,161 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		return (Math.round(r + (255 - r) * amount) << 16) | (Math.round(g + (255 - g) * amount) << 8) | Math.round(b + (255 - b) * amount);
 	}
 
+	private static int darken(int rgb, float amount) {
+		int r = Math.round(((rgb >> 16) & 0xFF) * amount);
+		int g = Math.round(((rgb >> 8) & 0xFF) * amount);
+		int b = Math.round((rgb & 0xFF) * amount);
+		return (r << 16) | (g << 8) | b;
+	}
+
 	/** Model-unit transform: positions in skin pixels, output in blocks. */
 	private static Matrix4f px() {
 		return new Matrix4f().scale(PX);
 	}
 
-	/** A soft cap: smooth cone leaning back, a fur brim and a pom-pom. */
-	private static void submitHat(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean helmet) {
+	private static float fract(float value) {
+		return value - Mth.floor(value);
+	}
+
+	// ---- beanie ----
+
+	private static final int RIBS = 22;
+
+	/** A knitted beanie: a ribbed, folded-up cuff, a stockinette crown that slouches back, and a pom-pom. */
+	private static void submitBeanie(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean helmet, float bounce, float swing) {
 		float grow = helmet ? 1.1F : 0.0F;
-		float base = -8.0F - grow;
-		float r = 4.4F + grow;
+		float slouch = 1.7F + bounce * 0.5F;
 		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
-			Mesh mesh = new Mesh(pose, buffer, false, fabric(rgb));
-			mesh.transform(px().translate(0.0F, base - 0.6F, 0.0F));
-			mesh.lathe(new float[][] {
-				{0.0F, r, 0.0F}, {-2.0F, r * 0.86F, 0.3F}, {-4.0F, r * 0.66F, 1.0F}, {-5.6F, r * 0.46F, 2.0F},
-				{-6.8F, r * 0.28F, 3.2F}, {-7.6F, r * 0.12F, 4.4F}, {-7.9F, 0.0F, 5.0F}
-			}, 24);
-			mesh.material(FUR);
-			mesh.transform(px().translate(0.0F, base, 0.0F));
-			mesh.torus(r, 1.05F, 24, 8);
-			mesh.transform(px().translate(0.0F, base - 8.4F, 5.2F));
-			mesh.lathe(new float[][] {
-				{1.3F, 0.0F, 0.0F}, {0.9F, 0.95F, 0.0F}, {0.0F, 1.35F, 0.0F}, {-0.9F, 0.95F, 0.0F}, {-1.3F, 0.0F, 0.0F}
-			}, 14);
+			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.knit(rgb));
+			mesh.transform(px());
+			mesh.surface(RIBS * 4, 40, (u, v, out) -> beanie(u, v, grow, slouch, out));
+			Vector3f crown = new Vector3f();
+			beanie(0.0F, 1.0F, grow, slouch, crown);
+			crown.add(swing * 0.6F, -1.5F + Math.abs(bounce) * 0.3F, 0.4F + bounce * 0.7F);
+			mesh.material(new Mesh.Material(lighten(rgb, 0.3F), 1.0F, 0.0F, 0.03F, 4.0F, 0.85F, 0.0F, 0.0F, 0.1F));
+			mesh.surface(26, 16, (u, v, out) -> ball(u, v, crown, 2.0F, 0.14F, out));
 		});
 	}
 
+	/** One point of the beanie: v runs from the cuff's bottom edge (0) to the top of the crown (1). */
+	private static float beanie(float u, float v, float grow, float slouch, Vector3f out) {
+		float a = u * Mth.TWO_PI;
+		float c = Mth.cos(a);
+		float s = Mth.sin(a);
+		float bottom = -4.3F - grow * 0.5F; // just above the eyes
+		float cuffTop = bottom - 2.4F;
+		float crownTop = -10.8F - grow;
+		float rib = 0.5F + 0.5F * Mth.cos(a * RIBS);
+		if (v < 0.34F) {
+			// a folded double layer of 2x2 rib: thick, with rounded edges and ridges you can see
+			float t = v / 0.34F;
+			float edge = Mth.sin(t * Mth.PI);
+			float r = (4.55F + grow + 0.25F + 0.3F * (float) Math.sqrt(edge) + 0.17F * rib) * square(c, s, 10.0F);
+			out.set(c * r, Mth.lerp(t, bottom, cuffTop), s * r);
+			return (0.74F + 0.26F * rib) * (0.82F + 0.18F * (float) Math.sqrt(edge));
+		}
+		float t = (v - 0.34F) / 0.66F;
+		float e = t * Mth.HALF_PI;
+		float yStart = cuffTop - 0.15F;
+		// the crown hugs the blocky head low down and rounds off toward the top, then flops back
+		float shape = Mth.lerp((float) Math.sqrt(t), 10.0F, 2.2F);
+		float folds = 0.12F * Mth.sin(a * 3.0F + t * 4.0F) * t * (1.0F - t) * 4.0F
+				+ 0.3F * Math.max(0.0F, s) * Mth.sin(t * Mth.PI * 3.0F) * t;
+		// stays wide past the flat top of the head, then closes in a soft dome
+		float r = ((4.6F + grow) * (float) Math.pow(Math.max(0.0F, Mth.cos(e)), 0.6F) + folds) * square(c, s, shape);
+		float y = yStart - (yStart - crownTop) * (float) Math.pow(Mth.sin(e), 0.8F) + 0.9F * t * t * t;
+		out.set(c * r, y, s * r + slouch * t * t);
+		// stockinette: rows of little V stitches, darker just under the cuff where it folds over
+		float stitch = fract(fract(t * 10.0F) + Math.abs(fract(u * RIBS) - 0.5F));
+		float tone = 0.86F + 0.14F * Mth.sin(stitch * Mth.PI);
+		return tone * (1.0F - 0.28F * (1.0F - Mth.clamp(t / 0.12F, 0.0F, 1.0F)));
+	}
+
+	/** Radius scale of a rounded square (superellipse) in direction (c, s): 2 is a circle, higher is boxier. */
+	private static float square(float c, float s, float exponent) {
+		return (float) Math.pow(Math.pow(Math.abs(c), exponent) + Math.pow(Math.abs(s), exponent), -1.0 / exponent);
+	}
+
+	/** A soft ball; fluff roughens the surface and its tone like yarn ends. */
+	private static float ball(float u, float v, Vector3f center, float radius, float fluff, Vector3f out) {
+		float a = u * Mth.TWO_PI;
+		float b = v * Mth.PI;
+		float x = Mth.sin(b) * Mth.cos(a);
+		float y = Mth.cos(b);
+		float z = Mth.sin(b) * Mth.sin(a);
+		float noise = Mth.sin(x * 9.0F + 1.3F) * Mth.sin(y * 8.0F + 0.7F) * Mth.sin(z * 10.0F + 2.1F)
+				+ 0.5F * Mth.sin(x * 17.0F + y * 13.0F) * Mth.sin(z * 15.0F - y * 11.0F);
+		float r = radius * (1.0F + fluff * noise);
+		out.set(center).add(x * r, y * r, z * r);
+		return 1.0F - fluff * 1.3F * (0.5F - 0.5F * noise);
+	}
+
+	// ---- scarf ----
+
+	/** A chunky knit scarf: wrapped twice around the neck with two ends hanging in front, striped and fringed. */
+	private static void submitScarf(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean armor, float bounce, float swing) {
+		float grow = armor ? 1.12F : 1.0F;
+		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.knit(rgb));
+			mesh.transform(px().scale(grow, 1.0F, grow));
+			mesh.surface(64, 12, (u, v, out) -> loop(u, v, 1.1F, 3.5F, 2.9F, 0.5F, out));
+			mesh.surface(64, 12, (u, v, out) -> loop(u, v, 2.6F, 3.75F, 3.15F, 0.9F, out));
+			float lift = Math.max(0.0F, bounce);
+			mesh.surface(10, 28, (u, v, out) -> tail(u, v, -1.3F, 8.0F, lift, swing, out));
+			mesh.surface(10, 28, (u, v, out) -> tail(u, v, 1.4F, 6.0F, lift * 1.3F, swing * 1.2F, out));
+			for (int i = 0; i < 5; i++) {
+				float across = (i - 2) * 0.48F;
+				fringe(mesh, -1.3F, 8.0F, lift, swing, across);
+				fringe(mesh, 1.4F, 6.0F, lift * 1.3F, swing * 1.2F, across);
+			}
+		});
+	}
+
+	/** One wrap around the neck: u goes around the neck, v around the rolled-up fabric; a little lower in front. */
+	private static float loop(float u, float v, float y, float rx, float rz, float droop, Vector3f out) {
+		float a = u * Mth.TWO_PI;
+		float w = v * Mth.TWO_PI;
+		float c = Mth.cos(a);
+		float s = Mth.sin(a);
+		float ribs = Mth.cos(w * 6.0F);
+		float bunch = 1.0F + 0.12F * Mth.sin(a * 5.0F + 0.8F);
+		float out0 = (1.15F + 0.08F * ribs) * bunch;
+		float up = 1.0F * bunch;
+		float cy = y + droop * (0.5F - 0.5F * s); // front is -z
+		out.set(c * (rx + Mth.cos(w) * out0), cy + Mth.sin(w) * up, s * (rz + Mth.cos(w) * out0));
+		return 0.84F + 0.16F * ribs;
+	}
+
+	/** A flat hanging end of the scarf, v from the knot down to the tip. */
+	private static float tail(float u, float v, float x, float length, float lift, float swing, Vector3f out) {
+		float a = u * Mth.TWO_PI;
+		float c = Mth.cos(a);
+		float s = Mth.sin(a);
+		float across = Math.signum(c) * (float) Math.sqrt(Math.abs(c)) * 1.5F;
+		float depth = Math.signum(s) * (float) Math.sqrt(Math.abs(s)) * 0.35F;
+		float cz = -3.9F - 0.35F * v - lift * 1.6F * v * v;
+		float cx = x + swing * 0.8F * v * v + 0.15F * Mth.sin(v * 5.0F);
+		out.set(cx + across, 2.8F + length * v - lift * 0.6F * v * v, cz + depth);
+		float ribs = 0.86F + 0.14F * Mth.cos(across * Mth.PI * 2.4F);
+		boolean stripe = (v > 0.74F && v < 0.8F) || (v > 0.86F && v < 0.9F);
+		return ribs * (stripe ? 0.55F : 1.0F);
+	}
+
+	/** One tassel strand under a scarf end. */
+	private static void fringe(Mesh mesh, float x, float length, float lift, float swing, float across) {
+		Vector3f root = new Vector3f();
+		tail(0.75F, 1.0F, x, length, lift, swing, root); // u 0.75 is the middle of the front face
+		root.x += across;
+		root.z += 0.35F; // back to the middle of the cloth
+		Vector3f tip = new Vector3f(root).add(swing * 0.5F + across * 0.15F, 1.5F - lift * 0.3F, -lift * 0.8F);
+		mesh.limb(root, tip, 0.2F, 0.13F, 5);
+	}
+
+	// ---- halo, crystal wings, orbit ----
+
 	/** A polished metal ring with a counter-turning outer band, orbiting gems and a soft emissive glow. */
 	private static void submitHalo(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float age, boolean raised) {
-		float y = (raised ? -14.5F : -11.5F) + Mth.sin(age * 0.08F) * 0.5F;
+		float y = (raised ? -15.5F : -11.5F) + Mth.sin(age * 0.08F) * 0.5F;
 		float spin = age * 0.03F;
 		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.gold(rgb));
@@ -208,120 +343,68 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		return px().translate(Mth.cos(a) * 10.0F, y, Mth.sin(a) * 10.0F).rotateY(age * 0.07F + k).rotateZ(0.25F).translate(0.0F, -1.8F, 0.0F);
 	}
 
-	private static void submitWings(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float flap) {
-		int membrane = 0xE6000000 | rgb;
-		int bone = 0xFF000000 | darken(rgb, 0.45F);
+	// ---- bat wings ----
+
+	private static final float[][] TIPS = {{15.0F, -7.0F}, {14.0F, 4.0F}, {10.0F, 9.0F}, {5.5F, 11.0F}, {1.5F, 10.0F}};
+	private static final float[][] SAGS = {{12.5F, 1.0F}, {10.5F, 6.0F}, {7.0F, 8.0F}, {3.0F, 8.5F}};
+
+	/** Leather bat wings: tapered finger bones with a thin, billowing membrane that glows through against the light. */
+	private static void submitBatWings(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float flap) {
 		float open = 0.35F + flap * 0.45F;
+		Mesh.Material leather = new Mesh.Material(rgb, 0.96F, 0.0F, 0.22F, 16.0F, 0.25F, 0.0F, 0.0F, 0.6F);
+		Mesh.Material bone = new Mesh.Material(darken(rgb, 0.45F), 1.0F, 0.0F, 0.35F, 22.0F, 0.2F, 0.0F, 0.0F);
 		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
-			wing(pose, buffer, 1.0F, open, membrane, bone);
-			wing(pose, buffer, -1.0F, open, membrane, bone);
+			Mesh mesh = new Mesh(pose, buffer, false, leather);
+			mesh.transform(px());
+			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
+				batWing(mesh, side, open, 0.6F + (1.0F - flap) * 0.6F, leather, bone);
+			}
 		});
 	}
 
-	/** One bat wing: a fan of membrane panels between finger bones, swung back by {@code open} radians. */
-	private static void wing(PoseStack.Pose pose, VertexConsumer buffer, float side, float open, int membrane, int bone) {
-		float rootX = side * 1.5F * PX;
-		float rootY = 2.5F * PX;
-		float rootZ = 2.6F * PX;
-		float[][] tips = {
-			{15.0F, -7.0F},
-			{14.0F, 4.0F},
-			{10.0F, 9.0F},
-			{5.5F, 11.0F},
-			{1.5F, 10.0F}
-		};
-		float[][] sags = {
-			{12.5F, 1.0F},
-			{10.5F, 6.0F},
-			{7.0F, 8.0F},
-			{3.0F, 8.5F}
-		};
+	private static void batWing(Mesh mesh, float side, float open, float billow, Mesh.Material leather, Mesh.Material bone) {
 		float cos = Mth.cos(open);
 		float sin = Mth.sin(open);
-		Vector3f root = new Vector3f(rootX, rootY, rootZ);
-		Vector3f elbow = place(side, 6.0F, -4.5F, rootX, rootY, rootZ, cos, sin);
+		Vector3f root = new Vector3f(side * 1.5F, 2.5F, 2.6F);
+		Vector3f elbow = place(side, 6.0F, -4.5F, cos, sin);
+		Vector3f[] tips = new Vector3f[TIPS.length];
+		for (int i = 0; i < TIPS.length; i++) {
+			tips[i] = place(side, TIPS[i][0], TIPS[i][1], cos, sin);
+		}
+		mesh.material(leather);
 		for (int i = 0; i < tips.length - 1; i++) {
-			Vector3f a = place(side, tips[i][0], tips[i][1], rootX, rootY, rootZ, cos, sin);
-			Vector3f sag = place(side, sags[i][0], sags[i][1], rootX, rootY, rootZ, cos, sin);
-			Vector3f b = place(side, tips[i + 1][0], tips[i + 1][1], rootX, rootY, rootZ, cos, sin);
-			Vector3f hub = i == 0 ? elbow : root;
-			quad(pose, buffer, hub, a, sag, b, membrane);
-			if (i == 0) {
-				quad(pose, buffer, root, elbow, b, b, membrane);
-			}
+			membrane(mesh, elbow, tips[i], tips[i + 1], place(side, SAGS[i][0], SAGS[i][1], cos, sin), billow);
 		}
-		strut(pose, buffer, root, elbow, bone);
-		strut(pose, buffer, elbow, place(side, tips[0][0], tips[0][1], rootX, rootY, rootZ, cos, sin), bone);
-		for (int i = 1; i < tips.length; i++) {
-			strut(pose, buffer, elbow, place(side, tips[i][0], tips[i][1], rootX, rootY, rootZ, cos, sin), bone);
+		// the panel from the last finger back to the body
+		Vector3f last = tips[tips.length - 1];
+		Vector3f sag = new Vector3f(last).add(root).mul(0.5F).lerp(elbow, 0.2F);
+		membrane(mesh, elbow, last, root, sag, billow);
+		mesh.material(bone);
+		mesh.limb(root, elbow, 0.6F, 0.45F, 6);
+		for (Vector3f tip : tips) {
+			mesh.limb(elbow, tip, 0.4F, 0.1F, 5);
 		}
+		mesh.surface(8, 6, (u, v, out) -> ball(u, v, elbow, 0.65F, 0.0F, out));
 	}
 
-	private static Vector3f place(float side, float out, float up, float rootX, float rootY, float rootZ, float cos, float sin) {
-		float x = out * PX;
-		return new Vector3f(rootX + side * x * cos, rootY + up * PX, rootZ + x * sin);
-	}
-
-	private static void strut(PoseStack.Pose pose, VertexConsumer buffer, Vector3f from, Vector3f to, int color) {
-		float w = 0.45F * PX;
-		Vector3f up = new Vector3f(0.0F, w, 0.0F);
-		quad(pose, buffer, new Vector3f(from).sub(up), new Vector3f(to).sub(up), new Vector3f(to).add(up), new Vector3f(from).add(up), color);
-		Vector3f depth = new Vector3f(0.0F, 0.0F, w);
-		quad(pose, buffer, new Vector3f(from).sub(depth), new Vector3f(to).sub(depth), new Vector3f(to).add(depth), new Vector3f(from).add(depth), color);
-	}
-
-	private static void ring(PoseStack.Pose pose, VertexConsumer buffer, float y, float inner, float outer, float spin, int color) {
-		int segments = 28;
-		for (int i = 0; i < segments; i++) {
-			float a0 = spin + (float) (i * Math.PI * 2.0 / segments);
-			float a1 = spin + (float) ((i + 1) * Math.PI * 2.0 / segments);
-			Vector3f p0 = new Vector3f(Mth.cos(a0) * inner * PX, y * PX, Mth.sin(a0) * inner * PX);
-			Vector3f p1 = new Vector3f(Mth.cos(a0) * outer * PX, y * PX, Mth.sin(a0) * outer * PX);
-			Vector3f p2 = new Vector3f(Mth.cos(a1) * outer * PX, y * PX, Mth.sin(a1) * outer * PX);
-			Vector3f p3 = new Vector3f(Mth.cos(a1) * inner * PX, y * PX, Mth.sin(a1) * inner * PX);
-			quad(pose, buffer, p0, p1, p2, p3, color);
+	/** One membrane panel from the hub out to a curved trailing edge a..b that sags in toward the hub through sag. */
+	private static void membrane(Mesh mesh, Vector3f hub, Vector3f a, Vector3f b, Vector3f sag, float billow) {
+		Vector3f control = new Vector3f(sag).mul(2.0F).sub(new Vector3f(a).add(b).mul(0.5F));
+		Vector3f normal = new Vector3f(a).sub(hub).cross(new Vector3f(b).sub(hub)).normalize();
+		if (normal.z < 0.0F) {
+			normal.negate(); // bulge backward, like air pushing into it
 		}
+		mesh.surface(10, 8, (t, s, out) -> {
+			float k = 1.0F - t;
+			Vector3f edge = new Vector3f(a).mul(k * k).fma(2.0F * t * k, control).fma(t * t, b);
+			float puff = billow * Mth.sin(t * Mth.PI) * Mth.sin(s * Mth.PI);
+			out.set(hub).lerp(edge, s).fma(puff, normal);
+			// fine creases running out from the hub, a darker rim toward the edges
+			return (0.9F + 0.1F * Mth.cos(t * Mth.PI * 6.0F)) * (0.82F + 0.18F * Mth.sin(t * Mth.PI));
+		});
 	}
 
-	/** An axis-aligned box in model pixels with simple face shading, since the debug pipeline has no lighting. */
-	private static void box(PoseStack.Pose pose, VertexConsumer buffer, float x0, float y0, float z0, float x1, float y1, float z1, int color) {
-		float ax = x0 * PX;
-		float ay = y0 * PX;
-		float az = z0 * PX;
-		float bx = x1 * PX;
-		float by = y1 * PX;
-		float bz = z1 * PX;
-		int top = color;
-		int side = shade(color, 0.82F);
-		int front = shade(color, 0.7F);
-		int bottom = shade(color, 0.55F);
-		quad(pose, buffer, v(ax, ay, az), v(bx, ay, az), v(bx, ay, bz), v(ax, ay, bz), top);
-		quad(pose, buffer, v(ax, by, az), v(ax, by, bz), v(bx, by, bz), v(bx, by, az), bottom);
-		quad(pose, buffer, v(ax, ay, az), v(ax, by, az), v(bx, by, az), v(bx, ay, az), front);
-		quad(pose, buffer, v(ax, ay, bz), v(bx, ay, bz), v(bx, by, bz), v(ax, by, bz), front);
-		quad(pose, buffer, v(ax, ay, az), v(ax, ay, bz), v(ax, by, bz), v(ax, by, az), side);
-		quad(pose, buffer, v(bx, ay, az), v(bx, by, az), v(bx, by, bz), v(bx, ay, bz), side);
-	}
-
-	private static Vector3f v(float x, float y, float z) {
-		return new Vector3f(x, y, z);
-	}
-
-	private static void quad(PoseStack.Pose pose, VertexConsumer buffer, Vector3f a, Vector3f b, Vector3f c, Vector3f d, int color) {
-		buffer.addVertex(pose, a.x, a.y, a.z).setColor(color);
-		buffer.addVertex(pose, b.x, b.y, b.z).setColor(color);
-		buffer.addVertex(pose, c.x, c.y, c.z).setColor(color);
-		buffer.addVertex(pose, d.x, d.y, d.z).setColor(color);
-	}
-
-	private static int shade(int argb, float amount) {
-		return (argb & 0xFF000000) | darken(argb & 0xFFFFFF, amount);
-	}
-
-	private static int darken(int rgb, float amount) {
-		int r = Math.round(((rgb >> 16) & 0xFF) * amount);
-		int g = Math.round(((rgb >> 8) & 0xFF) * amount);
-		int b = Math.round((rgb & 0xFF) * amount);
-		return (r << 16) | (g << 8) | b;
+	private static Vector3f place(float side, float out, float up, float cos, float sin) {
+		return new Vector3f(side * 1.5F + side * out * cos, 2.5F + up, 2.6F + out * sin);
 	}
 }

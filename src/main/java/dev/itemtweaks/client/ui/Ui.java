@@ -267,6 +267,69 @@ public final class Ui {
 		dot(graphics, on ? x + 8.5F : x + 3.5F, y + 3.5F, 2.5F, fade(on ? 0xFF0B0D12 : 0xFFD6D9E0, alpha));
 	}
 
+	/** A straight line in GUI units at any angle. Use an opaque color: the line's pixels overlap along the way. */
+	public static void stroke(GuiGraphics graphics, float x0, float y0, float x1, float y1, float width, int color) {
+		int s = scale();
+		begin(graphics, s);
+		line(graphics, Math.round(x0 * s), Math.round(y0 * s), Math.round(x1 * s), Math.round(y1 * s), Math.max(1, Math.round(width * s)), color);
+		graphics.pose().popMatrix();
+	}
+
+	/**
+	 * An ellipse ring of the given width, or a filled ellipse when width is 0, drawn row by row so a see-through
+	 * color stays even. half: 0 the whole ring, 1 only the upper half, 2 only the lower half (the far and near
+	 * side of a ring lying flat, seen from slightly above).
+	 */
+	public static void ellipse(GuiGraphics graphics, float cx, float cy, float rx, float ry, float width, int half, int color) {
+		if (rx <= 0.0F || ry <= 0.0F || (color >>> 24) == 0) {
+			return;
+		}
+		int s = scale();
+		float w = width / 2.0F;
+		float orx = (rx + w) * s;
+		float ory = (ry + w) * s;
+		float irx = width > 0.0F ? (rx - w) * s : 0.0F;
+		float iry = width > 0.0F ? (ry - w) * s : 0.0F;
+		float pcx = cx * s;
+		float pcy = cy * s;
+		int top = half == 2 ? Math.round(pcy) : (int) Math.floor(pcy - ory);
+		int bottom = half == 1 ? Math.round(pcy) : (int) Math.ceil(pcy + ory);
+		begin(graphics, s);
+		for (int py = top; py < bottom; py++) {
+			float dy = py + 0.5F - pcy;
+			if (Math.abs(dy) >= ory) {
+				continue;
+			}
+			int outer = Math.round(orx * (float) Math.sqrt(1.0F - dy * dy / (ory * ory)));
+			int inner = irx > 0.0F && iry > 0.0F && Math.abs(dy) < iry ? Math.round(irx * (float) Math.sqrt(1.0F - dy * dy / (iry * iry))) : -1;
+			int x = Math.round(pcx);
+			if (inner < 0) {
+				graphics.fill(x - outer, py, x + outer, py + 1, color);
+			} else if (outer > inner) {
+				graphics.fill(x - outer, py, x - inner, py + 1, color);
+				graphics.fill(x + inner, py, x + outer, py + 1, color);
+			}
+		}
+		graphics.pose().popMatrix();
+	}
+
+	/** A diamond (a gem seen from the side), filled row by row. */
+	public static void diamond(GuiGraphics graphics, float cx, float cy, float width, float height, int color) {
+		int s = scale();
+		float hw = width * s / 2.0F;
+		float hh = height * s / 2.0F;
+		int pcx = Math.round(cx * s);
+		float pcy = cy * s;
+		begin(graphics, s);
+		for (int py = (int) Math.floor(pcy - hh); py < Math.ceil(pcy + hh); py++) {
+			int span = Math.round(hw * (1.0F - Math.abs(py + 0.5F - pcy) / hh));
+			if (span > 0) {
+				graphics.fill(pcx - span, py, pcx + span, py + 1, color);
+			}
+		}
+		graphics.pose().popMatrix();
+	}
+
 	/** A triangle pointing right (or left), drawn row by row in physical pixels. */
 	public static void triangle(GuiGraphics graphics, float x, float y, float height, boolean left, int color) {
 		int s = scale();

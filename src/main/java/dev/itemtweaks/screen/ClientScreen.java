@@ -170,8 +170,11 @@ public final class ClientScreen extends ZoomScreen {
 			}
 			case COSMETICS -> {
 				this.rows.add(note("Cosmetics are client-side. Press F5 to see them; only you can."));
-				this.rows.add(toggle("Hat", "A voxel hat with a white brim.", () -> c.hat, v -> c.hat = v));
-				this.rows.add(colors("Hat color", () -> c.hatColor, v -> c.hatColor = v));
+				this.rows.add(action("Wardrobe", "Try cosmetics and effects on a model you can spin.", () -> this.minecraft.setScreen(new PreviewScreen(this))));
+				this.rows.add(toggle("Beanie", "A knitted beanie with a pom-pom.", () -> c.hat, v -> c.hat = v));
+				this.rows.add(colors("Beanie color", () -> c.hatColor, v -> c.hatColor = v));
+				this.rows.add(toggle("Scarf", "A chunky knit scarf with fringed ends.", () -> c.scarf, v -> c.scarf = v));
+				this.rows.add(colors("Scarf color", () -> c.scarfColor, v -> c.scarfColor = v));
 				this.rows.add(toggle("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v));
 				this.rows.add(cycle("Wing style", "Crystal or bat.", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"));
 				this.rows.add(colors("Wing color", () -> c.wingsColor, v -> c.wingsColor = v));

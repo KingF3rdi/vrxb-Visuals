@@ -57,6 +57,7 @@ public final class DevShot {
 			c.wings = true;
 			c.halo = true;
 			c.crystals = true;
+			c.scarf = true;
 			mc.options.framerateLimit().set(260); // unlimited, so the HUD/menu FPS comparison is not capped
 			mc.options.enableVsync().set(false);
 			// the test sends no input: no AFK frame cap, and no pause menu when the window loses focus
@@ -121,8 +122,21 @@ public final class DevShot {
 		}, 60));
 		STEPS.add(new Step("vrxb_preview", () -> {
 			Minecraft.getInstance().options.hideGui = false;
+			Minecraft.getInstance().player.connection.sendCommand("item replace entity @s weapon.offhand with air");
 			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.PreviewScreen(null));
 		}, 60));
+		STEPS.add(new Step("vrxb_preview_bat", () -> {
+			ClientConfig c = ClientConfig.get();
+			c.wingStyle = 1;
+			c.halo = false;
+			c.crystals = false;
+		}, 40));
+		STEPS.add(new Step("vrxb_preview_fx", () -> {
+			dev.itemtweaks.screen.PreviewScreen screen = new dev.itemtweaks.screen.PreviewScreen(null);
+			dev.itemtweaks.screen.PreviewScreen.showTab(1);
+			Minecraft.getInstance().setScreen(screen);
+			screen.play(dev.itemtweaks.visual.Fx.Kind.HIT);
+		}, 7));
 		STEPS.add(new Step("vrxb_picker", () -> {
 			dev.itemtweaks.config.ClientConfig c = dev.itemtweaks.config.ClientConfig.get();
 			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.ColorPickerScreen(null, "Outline color", () -> c.outlineColor, v -> c.outlineColor = v));

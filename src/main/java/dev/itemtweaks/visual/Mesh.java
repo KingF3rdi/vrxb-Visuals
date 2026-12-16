@@ -19,7 +19,17 @@ import net.minecraft.util.Mth;
  */
 final class Mesh {
 	/** rgb base color; metal 0 is dielectric, 1 mirror-like; gloss is the highlight exponent; edge adds alpha at grazing angles. */
-	record Material(int rgb, float alpha, float metal, float spec, float gloss, float rim, float emissive, float edge) {
+	record Material(int rgb, float alpha, float metal, float spec, float gloss, float rim, float emissive, float edge, float back) {
+		/** back: light that shines through thin material (leather, cloth) when the sun is behind it. */
+		Material(int rgb, float alpha, float metal, float spec, float gloss, float rim, float emissive, float edge) {
+			this(rgb, alpha, metal, spec, gloss, rim, emissive, edge, 0.0F);
+		}
+
+		/** Matte fabric with a soft fuzzy sheen at the edges, the look of wool and knit. */
+		static Material knit(int rgb) {
+			return new Material(rgb, 1.0F, 0.0F, 0.05F, 5.0F, 0.55F, 0.0F, 0.0F, 0.15F);
+		}
+
 		static Material crystal(int rgb, float alpha) {
 			return new Material(rgb, alpha, 0.25F, 1.3F, 70.0F, 0.9F, 0.18F, 0.4F);
 		}
@@ -73,6 +83,11 @@ final class Mesh {
 	}
 
 	void tri(Vector3f a, Vector3f na, Vector3f b, Vector3f nb, Vector3f c, Vector3f nc) {
+		this.tri(a, na, 1.0F, b, nb, 1.0F, c, nc, 1.0F);
+	}
+
+	/** tone darkens the base color per corner (1 is plain): knit stitches, folds, ambient occlusion. */
+	private void tri(Vector3f a, Vector3f na, float ta, Vector3f b, Vector3f nb, float tb, Vector3f c, Vector3f nc, float tc) {
 		if (this.local != null) {
 			a = this.local.transformPosition(new Vector3f(a));
 			b = this.local.transformPosition(new Vector3f(b));
@@ -81,9 +96,9 @@ final class Mesh {
 			nb = this.localNormal.transform(new Vector3f(nb));
 			nc = this.localNormal.transform(new Vector3f(nc));
 		}
-		int ca = this.shade(a, na);
-		int cb = this.shade(b, nb);
-		int cc = this.shade(c, nc);
+		int ca = this.shade(a, na, ta);
+		int cb = this.shade(b, nb, tb);
+		int cc = this.shade(c, nc, tc);
 		this.vertex(a, ca);
 		this.vertex(b, cb);
 		this.vertex(c, cc);
@@ -101,7 +116,7 @@ final class Mesh {
 		this.buffer.addVertex(this.pose, p.x, p.y, p.z).setColor(color);
 	}
 
-	private int shade(Vector3f local, Vector3f localNormal) {
+	private int shade(Vector3f local, Vector3f localNormal, float tone) {
 		Material m = this.material;
 		Vector3f p = this.matrix.transformPosition(new Vector3f(local));
 		Vector3f n = this.normalMatrix.transform(new Vector3f(localNormal)).normalize();
@@ -132,10 +147,12 @@ final class Mesh {
 		float env = 0.1F + 0.95F * sky * sky + 0.35F * (float) Math.pow(Math.max(0.0F, 1.0F - Math.abs(r.y)), 8.0); // bright horizon band
 		float fresnel = (float) Math.pow(1.0F - Mth.clamp(nv, 0.0F, 1.0F), 3.0);
 
-		float br = ((m.rgb() >> 16) & 0xFF) / 255.0F;
-		float bg = ((m.rgb() >> 8) & 0xFF) / 255.0F;
-		float bb = (m.rgb() & 0xFF) / 255.0F;
-		float lit = diffuse * (1.0F - m.metal()) + env * m.metal() + m.emissive();
+		float br = ((m.rgb() >> 16) & 0xFF) / 255.0F * tone;
+		float bg = ((m.rgb() >> 8) & 0xFF) / 255.0F * tone;
+		float bb = (m.rgb() & 0xFF) / 255.0F * tone;
+		// thin material lit from behind glows in its own color, like a bat wing against the sun
+		float through = m.back() * Math.max(0.0F, -n.dot(KEY));
+		float lit = diffuse * (1.0F - m.metal()) + env * m.metal() + m.emissive() + through;
 		float red = br * lit + spec + fresnel * m.rim() * (0.5F + br * 0.5F);
 		float green = bg * lit + spec + fresnel * m.rim() * (0.5F + bg * 0.5F);
 		float blue = bb * lit + spec + fresnel * m.rim() * (0.5F + bb * 0.5F);
@@ -265,5 +282,66 @@ final class Mesh {
 				this.tri(p00, n0, p11, n1, p10, n0);
 			}
 		}
+	}
+
+	/** A point of a parametric surface at (u, v), both 0..1, written to out; returns its tone (1 is plain). */
+	interface Surface {
+		float at(float u, float v, Vector3f out);
+	}
+
+	/**
+	 * Any curved sheet: cloth, membranes, a fluffy ball. Normals come from the neighbouring points, so a
+	 * surface shades smooth whatever its shape, and folds or ribs in the geometry catch the light.
+	 * A surface whose first and last column meet (a tube, a hat) gets no seam.
+	 */
+	void surface(int cols, int rows, Surface f) {
+		Vector3f[][] p = new Vector3f[cols + 1][rows + 1];
+		float[][] tone = new float[cols + 1][rows + 1];
+		for (int i = 0; i <= cols; i++) {
+			for (int j = 0; j <= rows; j++) {
+				p[i][j] = new Vector3f();
+				tone[i][j] = f.at(i / (float) cols, j / (float) rows, p[i][j]);
+			}
+		}
+		boolean wrap = p[0][rows / 2].distanceSquared(p[cols][rows / 2]) < 1.0E-6F;
+		Vector3f[][] n = new Vector3f[cols + 1][rows + 1];
+		for (int i = 0; i <= cols; i++) {
+			int i0 = i > 0 ? i - 1 : wrap ? cols - 1 : 0;
+			int i1 = i < cols ? i + 1 : wrap ? 1 : cols;
+			for (int j = 0; j <= rows; j++) {
+				Vector3f du = new Vector3f(p[i1][j]).sub(p[i0][j]);
+				Vector3f dv = new Vector3f(p[i][Math.min(rows, j + 1)]).sub(p[i][Math.max(0, j - 1)]);
+				Vector3f normal = du.cross(dv);
+				n[i][j] = normal.lengthSquared() > 1.0E-12F ? normal.normalize() : null;
+			}
+		}
+		// poles (a whole row in one point) borrow the normal of the next row
+		for (int i = 0; i <= cols; i++) {
+			for (int j = 0; j <= rows; j++) {
+				if (n[i][j] == null) {
+					Vector3f near = j < rows && n[i][j + 1] != null ? n[i][j + 1] : j > 0 ? n[i][j - 1] : null;
+					n[i][j] = near != null ? new Vector3f(near) : new Vector3f(0.0F, 1.0F, 0.0F);
+				}
+			}
+		}
+		for (int i = 0; i < cols; i++) {
+			for (int j = 0; j < rows; j++) {
+				this.tri(p[i][j], n[i][j], tone[i][j], p[i + 1][j], n[i + 1][j], tone[i + 1][j], p[i + 1][j + 1], n[i + 1][j + 1], tone[i + 1][j + 1]);
+				this.tri(p[i][j], n[i][j], tone[i][j], p[i + 1][j + 1], n[i + 1][j + 1], tone[i + 1][j + 1], p[i][j + 1], n[i][j + 1], tone[i][j + 1]);
+			}
+		}
+	}
+
+	/** A round, tapering tube from a to b, like a bone or a strand of yarn. */
+	void limb(Vector3f a, Vector3f b, float radiusA, float radiusB, int sides) {
+		Vector3f axis = new Vector3f(b).sub(a);
+		Vector3f side = new Vector3f(axis).cross(Math.abs(axis.y) < 0.9F * axis.length() ? new Vector3f(0, 1, 0) : new Vector3f(1, 0, 0)).normalize();
+		Vector3f up = new Vector3f(side).cross(axis).normalize();
+		this.surface(sides, 2, (u, v, out) -> {
+			float angle = u * Mth.TWO_PI;
+			float r = Mth.lerp(v, radiusA, radiusB);
+			out.set(a).fma(v, axis).fma(Mth.cos(angle) * r, side).fma(Mth.sin(angle) * r, up);
+			return 1.0F;
+		});
 	}
 }
