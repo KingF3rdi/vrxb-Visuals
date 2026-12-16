@@ -125,7 +125,8 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Eye line", "Red line at eye height, like F3+B.", () -> c.hitboxEyeLine, v -> c.hitboxEyeLine = v));
 				this.rows.add(toggle("Look line", "Blue line where they are looking, like F3+B.", () -> c.hitboxLookLine, v -> c.hitboxLookLine = v));
 				this.rows.add(toggle("Damage flash", "A light red tint on the box when they take damage.", () -> c.hitboxHurtFlash, v -> c.hitboxHurtFlash = v));
-				this.rows.add(slider("Hitbox thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, ClientScreen::percent));
+				this.rows.add(slider("Max players", () -> (c.glowLimit - 1) / 31.0, v -> c.glowLimit = 1 + (int) Math.round(v * 31), ratio -> Component.literal(Integer.toString(1 + (int) Math.round(ratio * 31)))));
+		this.rows.add(slider("Hitbox thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Hitbox glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Hitbox line opacity", () -> c.hitboxOpacity, v -> c.hitboxOpacity = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Hitbox fill", () -> c.hitboxFill / 0.4, v -> c.hitboxFill = (float) (v * 0.4), ClientScreen::percent));

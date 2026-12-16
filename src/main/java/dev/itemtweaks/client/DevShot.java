@@ -161,6 +161,36 @@ public final class DevShot {
 			Minecraft.getInstance().setScreen(screen);
 			screen.play(dev.itemtweaks.visual.Fx.Kind.HIT);
 		}, 7));
+		// a crowd of 40, to measure what highlights cost (avgFps is logged per step)
+		STEPS.add(new Step("vrxb_crowd", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.setScreen(null);
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			ClientConfig c = ClientConfig.get();
+			c.mobsToo = true;
+			c.hitboxes = false;
+			c.outlines = false;
+			mc.options.framerateLimit().set(260); // uncapped, so differences show
+			mc.options.enableVsync().set(false);
+			mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED); // no AFK slowdown mid-test
+			mc.player.setXRot(0.0F);
+			mc.player.connection.sendCommand("gamerule doMobSpawning false");
+			for (int i = 0; i < 40; i++) {
+				mc.player.connection.sendCommand("summon zombie ~" + (i % 8 - 4) * 1.5 + " ~ ~" + (6 + (i / 8) * 1.5) + " {NoAI:1b,PersistenceRequired:1b}");
+			}
+		}, 200));
+		// name, hitboxes, outlines, max players
+		Object[][] crowd = {{"off", false, false, 10}, {"box10", true, false, 10}, {"outline10", false, true, 10}, {"both10", true, true, 10},
+				{"both32", true, true, 32}, {"off_again", false, false, 10}};
+		for (Object[] run : crowd) {
+			STEPS.add(new Step("vrxb_crowd_" + run[0], () -> {
+				ClientConfig c = ClientConfig.get();
+				c.hitboxes = (Boolean) run[1];
+				c.outlines = (Boolean) run[2];
+				c.glowLimit = (Integer) run[3];
+				Minecraft.getInstance().player.setXRot(0.0F);
+			}, 300));
+		}
 		// every effect style in the wardrobe, to check they all look different: vrxb_fx_h1..h6, k1..k3, m1..m3
 		String[] kinds = {"h", "k", "m"};
 		int[] counts = {6, 3, 3};

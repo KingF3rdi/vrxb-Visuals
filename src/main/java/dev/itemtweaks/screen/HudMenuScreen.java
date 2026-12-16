@@ -148,6 +148,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				toggle("Eye line", () -> c.hitboxEyeLine, v -> c.hitboxEyeLine = v),
 				toggle("Look line", () -> c.hitboxLookLine, v -> c.hitboxLookLine = v),
 				toggle("Damage flash", () -> c.hitboxHurtFlash, v -> c.hitboxHurtFlash = v),
+				slider("Max players", () -> (c.glowLimit - 1) / 31.0, v -> c.glowLimit = 1 + (int) Math.round(v * 31), ratio -> Component.literal(Integer.toString(1 + (int) Math.round(ratio * 31)))),
 				slider("Thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, HudMenuScreen::percent),
 				slider("Glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, HudMenuScreen::percent),
 				slider("Line opacity", () -> c.hitboxOpacity, v -> c.hitboxOpacity = (float) v, HudMenuScreen::percent),

@@ -124,6 +124,8 @@ public final class ClientConfig {
 	/** A light red tint on a hitbox while that entity takes damage. */
 	public boolean hitboxHurtFlash = true;
 	public boolean mobsToo = false;
+	/** Only the nearest this many players get a hitbox or an outline. */
+	public int glowLimit = 10;
 
 	public boolean shieldStatus = true;
 	public int shieldReady = 0x7CF29A;

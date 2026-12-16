@@ -1,7 +1,10 @@
 package dev.itemtweaks.visual;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -14,13 +17,15 @@ import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ClientConfig;
 
 /**
- * Which players get an outline or a hitbox. Only players you can actually see qualify, so neither
- * works through walls or on invisible players.
+ * Which players get an outline or a hitbox. Only players you can actually see qualify, so neither works through walls
+ * or on invisible players. Only the nearest few (Max players, 10 by default) get one: in a crowd that keeps the line of
+ * sight checks and the glow drawing cheap. The pick is made once per tick, every frame after that is a set lookup.
  */
 public final class Outlines {
 	private static final double RANGE = 64.0;
-	private static final Map<Integer, Boolean> sight = new HashMap<>();
-	private static long sightTick = -1L;
+	private static final Set<Integer> chosen = new HashSet<>();
+	private static long chosenTick = Long.MIN_VALUE;
+	private static Object chosenLevel;
 
 	private Outlines() {
 	}
@@ -38,26 +43,50 @@ public final class Outlines {
 		return 0xFF000000 | (rgb & 0xFFFFFF);
 	}
 
-	/**
-	 * Another living, non-invisible player within range that you have a clear line of sight to.
-	 * Mobs count too when "Mobs too" is on.
-	 */
+	/** One of the nearest players (mobs too when "Mobs too" is on) that you have a clear line of sight to. */
 	public static boolean visible(LivingEntity entity) {
+		refresh();
+		return chosen.contains(entity.getId());
+	}
+
+	private static void refresh() {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.player == null || minecraft.level == null || entity == minecraft.player || !entity.isAlive() || entity.isSpectator()) {
+		if (minecraft.player == null || minecraft.level == null) {
+			chosen.clear();
+			return;
+		}
+		long tick = minecraft.level.getGameTime();
+		if (tick == chosenTick && chosenLevel == minecraft.level) {
+			return;
+		}
+		chosenTick = tick;
+		chosenLevel = minecraft.level;
+		chosen.clear();
+		List<LivingEntity> near = new ArrayList<>();
+		for (Entity entity : minecraft.level.entitiesForRendering()) {
+			if (entity instanceof LivingEntity living && qualifies(minecraft, living)) {
+				near.add(living);
+			}
+		}
+		near.sort(Comparator.comparingDouble(living -> living.distanceToSqr(minecraft.player)));
+		int limit = Mth.clamp(ClientConfig.get().glowLimit, 1, 32);
+		for (LivingEntity living : near) {
+			if (chosen.size() >= limit) {
+				break;
+			}
+			if (minecraft.player.hasLineOfSight(living)) { // the expensive part, only for the nearest ones
+				chosen.add(living.getId());
+			}
+		}
+	}
+
+	private static boolean qualifies(Minecraft minecraft, LivingEntity entity) {
+		if (entity == minecraft.player || !entity.isAlive() || entity.isSpectator()) {
 			return false;
 		}
 		if (!(entity instanceof Player) && !(ClientConfig.get().mobsToo && entity instanceof Mob)) {
 			return false;
 		}
-		if (entity.isInvisibleTo(minecraft.player) || entity.distanceToSqr(minecraft.player) > RANGE * RANGE) {
-			return false;
-		}
-		long tick = minecraft.level.getGameTime();
-		if (tick != sightTick) {
-			sight.clear();
-			sightTick = tick;
-		}
-		return sight.computeIfAbsent(entity.getId(), id -> minecraft.player.hasLineOfSight(entity));
+		return !entity.isInvisibleTo(minecraft.player) && entity.distanceToSqr(minecraft.player) <= RANGE * RANGE;
 	}
 }
