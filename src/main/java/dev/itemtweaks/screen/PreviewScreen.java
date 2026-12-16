@@ -12,6 +12,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
+import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
@@ -55,8 +56,11 @@ public final class PreviewScreen extends Screen {
 	private float zoomTarget = 1.0F;
 	private boolean dragging;
 	private long lastFrame = System.nanoTime();
-	private Fx.Kind played;
-	private long playedAt;
+	private Fx.Kind pending;
+	private int viewFrames;
+	private CameraType previousCamera;
+	private boolean previousHideGui;
+	private float previousPitch;
 	// the stage, for dragging and zooming
 	private int stageX0;
 	private int stageY0;
@@ -137,7 +141,47 @@ public final class PreviewScreen extends Screen {
 
 	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		graphics.fillGradient(0, 0, this.width, this.height, 0x99000000, 0xC0000000);
+		if (!this.worldView()) {
+			graphics.fillGradient(0, 0, this.width, this.height, 0x99000000, 0xC0000000);
+		}
+	}
+
+	/** Effect tabs show your real body through the middle, seen from the front, so effects play for real on you. */
+	private boolean worldView() {
+		return category >= FIRST_EFFECT && this.minecraft != null && this.minecraft.player != null;
+	}
+
+	private void applyView() {
+		var options = this.minecraft.options;
+		if (this.worldView() && this.previousCamera == null) {
+			this.previousCamera = options.getCameraType();
+			this.previousHideGui = options.hideGui;
+			this.previousPitch = this.minecraft.player.getXRot();
+			options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+			options.hideGui = true; // no HUD over your body
+			this.minecraft.player.setXRot(0.0F); // straight on, not from below or above
+			this.viewFrames = 0;
+		} else if (!this.worldView()) {
+			this.restoreView();
+		}
+		this.viewFrames++;
+	}
+
+	private void restoreView() {
+		if (this.previousCamera != null) {
+			this.minecraft.options.setCameraType(this.previousCamera);
+			this.minecraft.options.hideGui = this.previousHideGui;
+			if (this.minecraft.player != null) {
+				this.minecraft.player.setXRot(this.previousPitch);
+			}
+			this.previousCamera = null;
+		}
+	}
+
+	@Override
+	public void removed() {
+		this.restoreView();
+		super.removed();
 	}
 
 	@Override
@@ -146,40 +190,40 @@ public final class PreviewScreen extends Screen {
 		float dt = Mth.clamp((now - this.lastFrame) / 1.0E9F, 0.0F, 0.1F);
 		this.lastFrame = now;
 		this.animate(dt);
+		this.applyView();
+		if (this.pending != null && (this.viewFrames > 3 || !this.worldView())) {
+			// once the camera has moved round, so the effect faces the right way
+			Fx.preview(this.pending);
+			this.pending = null;
+		}
 		this.hits.clear();
 		super.render(graphics, mouseX, mouseY, partialTick);
 
 		int accent = 0xFF000000 | ClientConfig.get().accent;
-		int pw = Math.min(this.width - 16, 540);
+		int pw = Math.min(this.width - 16, 560);
 		int ph = Math.min(this.height - 16, 300);
 		int px = (this.width - pw) / 2;
-		int py = (this.height - ph) / 2;
-		Ui.surface(graphics, px, py, pw, ph, 10.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.97F, HudMenuScreen.menuOpacity()))));
-		Ui.text(graphics, Ui.bold("Wardrobe"), px + 14, py + 11, Ui.TEXT);
-		Component note = Ui.caption("Only you can see cosmetics");
-		Ui.text(graphics, note, px + 14 + Ui.width(Ui.bold("Wardrobe")) + 8, py + 13, SUBTLE);
-		this.closeButton(graphics, px + pw - 16, py + 15, mouseX, mouseY);
-
-		int top = py + 30;
-		int bottom = py + ph - 8;
-		int lx = px + 8;
-		int lw = 100;
-		int rw = Math.min(196, pw * 36 / 100);
-		int rx = px + pw - 8 - rw;
-		int cx0 = lx + lw + GAP;
+		int top = (this.height - ph) / 2;
+		int bottom = top + ph;
+		// the sides are as wide as each other, so the middle (and your body in the effect tabs) is centered
+		int side = Math.min(180, pw * 32 / 100);
+		int lx = px;
+		int rx = px + pw - side;
+		int cx0 = lx + side + GAP;
 		int cx1 = rx - GAP;
-		this.left(graphics, lx, top, lw, bottom, accent, mouseX, mouseY);
+		this.left(graphics, lx, top, side, bottom, accent, mouseX, mouseY);
 		this.stage(graphics, cx0, top, cx1, bottom, accent, mouseX, mouseY, partialTick);
 		if (category < FIRST_EFFECT) {
-			this.cosmeticCards(graphics, rx, top, rw, bottom, accent, mouseX, mouseY);
+			this.cosmeticCards(graphics, rx, top, side, bottom, accent, mouseX, mouseY);
 		} else {
-			this.styleCards(graphics, rx, top, rw, bottom, mouseX, mouseY);
+			this.styleCards(graphics, rx, top, side, bottom, mouseX, mouseY);
 		}
+		this.closeButton(graphics, rx + side - 13, top + 12, mouseX, mouseY);
 	}
 
 	private static void column(GuiGraphics graphics, int x, int y, int w, int h) {
-		Ui.round(graphics, x, y, w, h, 8.0F, 0x0CFFFFFF);
-		Ui.outlineRound(graphics, x, y, w, h, 8.0F, 0x12FFFFFF);
+		Ui.surface(graphics, x, y, w, h, 10.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.96F, HudMenuScreen.menuOpacity()))));
+		Ui.outlineRound(graphics, x, y, w, h, 10.0F, 0x12FFFFFF);
 	}
 
 	private void animate(float dt) {
@@ -230,13 +274,17 @@ public final class PreviewScreen extends Screen {
 
 	private void left(GuiGraphics graphics, int x, int y, int w, int bottom, int accent, int mouseX, int mouseY) {
 		column(graphics, x, y, w, bottom - y);
+		Ui.text(graphics, Ui.bold("Wardrobe"), x + 10, y + 10, Ui.TEXT);
+		Ui.text(graphics, Ui.caption("Only you can see cosmetics"), x + 10, y + 22, SUBTLE);
+		int py = y + 36;
 		if (this.minecraft.player != null) {
-			PlayerFaceRenderer.draw(graphics, this.minecraft.player.getSkin(), x + 7, y + 7, 18);
-			Ui.text(graphics, Ui.fit(Ui::medium, this.minecraft.player.getGameProfile().name(), w - 36), x + 30, y + 8, Ui.TEXT);
-			Ui.text(graphics, Ui.caption(this.worn() + " worn"), x + 30, y + 18, SUBTLE);
+			Ui.round(graphics, x + 4, py, w - 8, 28, 7.0F, 0x10FFFFFF);
+			PlayerFaceRenderer.draw(graphics, this.minecraft.player.getSkin(), x + 9, py + 5, 18);
+			Ui.text(graphics, Ui.fit(Ui::medium, this.minecraft.player.getGameProfile().name(), w - 40), x + 33, py + 5, Ui.TEXT);
+			Ui.text(graphics, Ui.caption(this.worn() + " worn"), x + 33, py + 16, SUBTLE);
 		}
-		int row = Mth.clamp((bottom - y - 52) / (CATEGORIES.length + 1), 12, 18);
-		int ry = y + 34;
+		int ry = py + 36;
+		int row = Mth.clamp((bottom - ry - 30) / CATEGORIES.length, 12, 18);
 		for (int i = 0; i < CATEGORIES.length; i++) {
 			if (i == 0 || i == FIRST_EFFECT) {
 				Ui.text(graphics, Ui.caption(i == 0 ? "COSMETICS" : "EFFECTS"), x + 10, ry + (i == 0 ? 0 : 4), 0xFF5C6070);
@@ -280,7 +328,7 @@ public final class PreviewScreen extends Screen {
 
 	private void cosmeticCards(GuiGraphics graphics, int x, int y, int w, int bottom, int accent, int mouseX, int mouseY) {
 		column(graphics, x, y, w, bottom - y);
-		Ui.text(graphics, Ui.caption("Click to wear, again to take off"), x + 8, y + 8, SUBTLE);
+		Ui.text(graphics, Ui.caption("Click to wear or take off"), x + 10, y + 9, SUBTLE);
 		List<Item> items = shown();
 		int cols = 2;
 		int rows = (items.size() + cols - 1) / cols;
@@ -314,7 +362,7 @@ public final class PreviewScreen extends Screen {
 
 	private void styleCards(GuiGraphics graphics, int x, int y, int w, int bottom, int mouseX, int mouseY) {
 		column(graphics, x, y, w, bottom - y);
-		Ui.text(graphics, Ui.caption("Pick a style, it plays on you"), x + 8, y + 8, SUBTLE);
+		Ui.text(graphics, Ui.caption("Pick a style to play it"), x + 10, y + 9, SUBTLE);
 		ClientConfig c = ClientConfig.get();
 		Effect effect = effect();
 		String[] styles = effect.styles();
@@ -330,7 +378,7 @@ public final class PreviewScreen extends Screen {
 			int cx = x + 8 + (i % cols) * (cw + GAP);
 			int cy = gy + (i / cols) * (ch + GAP);
 			boolean on = i == selected;
-			Icon icon = i == 0 ? null : effect.icon();
+			Icon icon = i == 0 ? null : styleIcon(effect.kind(), i);
 			this.card(graphics, "s" + effect.name() + i, cx, cy, cw, ch, on, tint, icon, styles[i], on ? "Selected" : null, mouseX, mouseY);
 			int value = i;
 			this.hits.add(new Hit(cx, cy, cw, ch, () -> {
@@ -408,13 +456,11 @@ public final class PreviewScreen extends Screen {
 	}
 
 	public static void showTab(int value) {
-		category = value == 0 ? 0 : FIRST_EFFECT;
+		category = Mth.clamp(value, 0, CATEGORIES.length - 1);
 	}
 
 	public void play(Fx.Kind kind) {
-		this.played = kind;
-		this.playedAt = System.currentTimeMillis();
-		Fx.preview(kind);
+		this.pending = kind;
 	}
 
 	private static int step(int color, int direction) {
@@ -427,65 +473,61 @@ public final class PreviewScreen extends Screen {
 		return swatches[0];
 	}
 
-	// ---- middle: the stage, with the model, the effect, and what you are wearing ----
+	// ---- middle: the stage, with your skin (or your real body for effects) and what you are wearing ----
 
 	private void stage(GuiGraphics graphics, int x0, int y0, int x1, int y1, int accent, int mouseX, int mouseY, float partialTick) {
-		column(graphics, x0, y0, x1 - x0, y1 - y0);
-		Ui.text(graphics, Ui.medium(CATEGORIES[category]), x0 + 10, y0 + 8, Ui.TEXT);
-		// view controls, top right
-		int bx = x1 - 8;
-		Component reset = Ui.medium("Reset");
-		bx -= Ui.width(reset) + 14;
-		this.pill(graphics, "reset", bx, y0 + 6, "Reset", false, accent, mouseX, mouseY, () -> {
-			this.yawVelocity = 0.0F;
-			this.yaw = 25.0F;
-			this.pitchTarget = -8.0F;
-			this.zoomTarget = 1.0F;
-		});
-		bx -= Ui.width(Ui.medium("Spin")) + 14 + 4;
-		this.pill(graphics, "spin", bx, y0 + 6, "Spin", spin, accent, mouseX, mouseY, () -> spin = !spin);
-
+		boolean world = this.worldView();
 		int barY = y1 - 36;
 		int my0 = y0 + 24;
 		int my1 = barY - 12;
-		this.stageX0 = x0;
-		this.stageY0 = my0;
-		this.stageX1 = x1;
-		this.stageY1 = barY;
-		LivingEntity player = this.minecraft.player;
 		int cx = (x0 + x1) / 2;
 		int cy = (my0 + my1) / 2;
-		float size = Math.min(x1 - x0, my1 - my0) * 0.35F * this.zoom;
-		float feet = cy + 0.96F * size;
-		float tilt = 0.18F + Math.abs(Mth.sin(this.pitch * Mth.DEG_TO_RAD)) * 0.8F;
-		// a soft round floor shadow
-		for (int i = 0; i < 4; i++) {
-			float r = size * (0.75F - i * 0.14F);
-			Ui.ellipse(graphics, cx, feet, r, r * tilt, 0.0F, 0, 0x1A000000);
+		if (world) {
+			// a window onto the world: you, seen from the front, with the effect playing on you
+			Ui.outlineRound(graphics, x0, y0, x1 - x0, y1 - y0, 10.0F, 0x30FFFFFF);
+			Ui.round(graphics, x0 + 6, y0 + 5, Ui.width(Ui.medium(CATEGORIES[category] + " effect")) + 12, 14, 7.0F, 0xB0101116);
+			Ui.text(graphics, Ui.medium(CATEGORIES[category] + " effect"), x0 + 12, y0 + 8, Ui.TEXT);
+			this.stageX0 = this.stageX1 = 0;
+		} else {
+			column(graphics, x0, y0, x1 - x0, y1 - y0);
+			Ui.text(graphics, Ui.medium(CATEGORIES[category]), x0 + 10, y0 + 8, Ui.TEXT);
+			// view controls, top right
+			int bx = x1 - 8 - Ui.width(Ui.medium("Reset")) - 14;
+			this.pill(graphics, "reset", bx, y0 + 6, "Reset", false, accent, mouseX, mouseY, () -> {
+				this.yawVelocity = 0.0F;
+				this.yaw = 25.0F;
+				this.pitchTarget = -8.0F;
+				this.zoomTarget = 1.0F;
+			});
+			bx -= Ui.width(Ui.medium("Spin")) + 14 + 4;
+			this.pill(graphics, "spin", bx, y0 + 6, "Spin", spin, accent, mouseX, mouseY, () -> spin = !spin);
+			this.stageX0 = x0;
+			this.stageY0 = my0;
+			this.stageX1 = x1;
+			this.stageY1 = barY;
+			float size = Math.min(x1 - x0, my1 - my0) * 0.35F * this.zoom;
+			float feet = cy + 0.96F * size;
+			float tilt = 0.18F + Math.abs(Mth.sin(this.pitch * Mth.DEG_TO_RAD)) * 0.8F;
+			// a soft round floor shadow
+			for (int i = 0; i < 4; i++) {
+				float r = size * (0.75F - i * 0.14F);
+				Ui.ellipse(graphics, cx, feet, r, r * tilt, 0.0F, 0, 0x1A000000);
+			}
+			if (this.minecraft.player != null) {
+				graphics.enableScissor(x0 + 1, my0, x1 - 1, barY - 2);
+				renderModel(graphics, this.minecraft.player, x0, my0, x1, my1, Math.round(size), this.yaw, this.pitch, partialTick);
+				graphics.disableScissor();
+			}
+			this.arrow(graphics, x0 + 8, cy, true, mouseX, mouseY, () -> this.yawVelocity -= 200.0F);
+			this.arrow(graphics, x1 - 26, cy, false, mouseX, mouseY, () -> this.yawVelocity += 200.0F);
+			Component hint = Ui.caption("Drag to spin, scroll to zoom");
+			Ui.text(graphics, hint, cx - Ui.width(hint) / 2, barY - 11, 0xFF5C6070);
 		}
-		float age = this.played == null ? 1.0F : (System.currentTimeMillis() - this.playedAt) / (this.played == Fx.Kind.KILL ? 1100.0F : 750.0F);
-		int color = 0xFFFFFF & (this.played == Fx.Kind.MACE ? 0xFFD45A : ClientConfig.get().effectColor);
-		graphics.enableScissor(x0 + 1, my0, x1 - 1, barY - 2);
-		if (age < 1.0F) {
-			this.effect(graphics, cx, feet, size, tilt, age, color, 1); // far half, behind the model
-		}
-		if (player != null) {
-			renderModel(graphics, player, x0, my0, x1, my1, Math.round(size), this.yaw, this.pitch, partialTick,
-					this.played == Fx.Kind.HIT && age < 0.3F);
-		}
-		if (age < 1.0F) {
-			this.effect(graphics, cx, feet, size, tilt, age, color, 2); // near half, in front
-		}
-		graphics.disableScissor();
-		this.arrow(graphics, x0 + 8, cy, true, mouseX, mouseY, () -> this.yawVelocity -= 200.0F);
-		this.arrow(graphics, x1 - 26, cy, false, mouseX, mouseY, () -> this.yawVelocity += 200.0F);
-		Component hint = Ui.caption("Drag to spin, scroll to zoom");
-		Ui.text(graphics, hint, cx - Ui.width(hint) / 2, barY - 11, 0xFF5C6070);
 
 		// what you are wearing (or the effect style), and one action
 		int bw = x1 - x0 - 16;
 		int bx0 = x0 + 8;
-		Ui.round(graphics, bx0, barY, bw, 28, 7.0F, 0x40000000);
+		Ui.round(graphics, bx0, barY, bw, 28, 7.0F, world ? 0xD0101116 : 0x40000000);
 		Ui.outlineRound(graphics, bx0, barY, bw, 28, 7.0F, 0x12FFFFFF);
 		String label;
 		String value;
@@ -508,7 +550,7 @@ public final class PreviewScreen extends Screen {
 			}
 		} else {
 			Effect effect = effect();
-			label = effect.name() + " effect";
+			label = "Style";
 			value = effect.styles()[Math.floorMod(effect.get().getAsInt(), effect.styles().length)];
 			button = "Play";
 			action = () -> this.play(effect.kind());
@@ -523,58 +565,9 @@ public final class PreviewScreen extends Screen {
 		Ui.text(graphics, Ui.fit(Ui::medium, value, room), bx0 + 8, barY + 15, Ui.TEXT);
 	}
 
-	/** The selected effect drawn around the model; half picks the far (1) or near (2) side of rings on the floor. */
-	private void effect(GuiGraphics graphics, float cx, float feet, float size, float tilt, float age, int rgb, int half) {
-		float ease = 1.0F - (1.0F - age) * (1.0F - age);
-		int alpha = Math.round(230 * (1.0F - age));
-		switch (this.played) {
-			case HIT -> {
-				float chest = feet - size * 1.3F;
-				float r = size * (0.3F + ease * 0.9F);
-				Ui.ellipse(graphics, cx, chest, r, r * tilt, 1.2F + 1.5F * (1.0F - age), half, Ui.withAlpha(rgb, alpha));
-				Ui.ellipse(graphics, cx, chest, r * 1.15F, r * 1.15F * tilt, 3.5F, half, Ui.withAlpha(rgb, alpha / 4));
-				if (half == 2) {
-					for (int i = 0; i < 8; i++) {
-						float a = i * Mth.TWO_PI / 8.0F + 0.3F;
-						float inner = size * (0.25F + ease * 0.5F);
-						float outer = size * (0.35F + ease * 0.75F);
-						Ui.stroke(graphics, cx + Mth.cos(a) * inner, chest + Mth.sin(a) * inner * 0.8F, cx + Mth.cos(a) * outer,
-								chest + Mth.sin(a) * outer * 0.8F, 0.7F, Ui.withAlpha(Ui.mix(rgb, 0xFFFFFF, 0.5F) & 0xFFFFFF, alpha));
-					}
-				}
-			}
-			case KILL -> {
-				float r = size * (0.5F + ease * 0.9F);
-				if (half == 2) {
-					float middle = feet - size * 0.9F;
-					Ui.ellipse(graphics, cx, middle, r, r, 1.0F + 1.5F * (1.0F - age), 0, Ui.withAlpha(rgb, alpha / 2));
-					Ui.ellipse(graphics, cx, middle, r * 0.93F, r * 0.93F, 0.7F, 1, Ui.withAlpha(0xFFFFFF, alpha / 3));
-				}
-				for (int k = 0; k < 2; k++) {
-					float rr = size * (0.4F + Mth.clamp(ease * 1.4F - k * 0.3F, 0.0F, 1.0F) * 1.2F);
-					Ui.ellipse(graphics, cx, feet, rr, rr * tilt, 1.5F, half, Ui.withAlpha(rgb, alpha / (k + 1)));
-				}
-			}
-			case MACE -> {
-				for (int k = 0; k < 3; k++) {
-					float t = Mth.clamp(ease * 1.3F - k * 0.15F, 0.0F, 1.0F);
-					float rr = size * (0.3F + t * 1.3F);
-					Ui.ellipse(graphics, cx, feet, rr, rr * tilt, 2.5F - k * 0.6F, half, Ui.withAlpha(rgb, Math.round(alpha * (1.0F - k * 0.25F))));
-				}
-				if (half == 2) {
-					for (int i = 0; i < 7; i++) {
-						float a = i * Mth.TWO_PI / 7.0F + 0.5F;
-						float len = size * (0.45F + 0.5F * ease) * (0.7F + 0.3F * Mth.sin(i * 2.3F));
-						Ui.stroke(graphics, cx, feet, cx + Mth.cos(a) * len, feet + Mth.sin(a) * len * tilt, 0.7F, Ui.withAlpha(0x2A2218, alpha));
-					}
-				}
-			}
-		}
-	}
-
 	/** The real player render with a chosen yaw and pitch (vanilla's inventory version only follows the mouse). */
 	private static void renderModel(GuiGraphics graphics, LivingEntity entity, int x0, int y0, int x1, int y1, int size, float yaw, float pitch,
-			float partialTick, boolean hurt) {
+			float partialTick) {
 		EntityRenderer<? super LivingEntity, ?> renderer = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
 		EntityRenderState state = renderer.createRenderState(entity, partialTick); // live age, so wings and halo animate
 		state.lightCoords = 15728880;
@@ -587,14 +580,13 @@ public final class PreviewScreen extends Screen {
 			living.boundingBoxWidth /= living.scale;
 			living.boundingBoxHeight /= living.scale;
 			living.scale = 1.0F;
-			living.hasRedOverlay = hurt;
+			living.hasRedOverlay = false;
 		}
 		Quaternionf camera = new Quaternionf().rotateX(pitch * Mth.DEG_TO_RAD);
 		Quaternionf pose = new Quaternionf().rotateZ((float) Math.PI).mul(camera);
 		Vector3f offset = new Vector3f(0.0F, state.boundingBoxHeight / 2.0F + 0.0625F, 0.0F);
 		graphics.submitEntityRenderState(state, size, offset, pose, camera, x0, y0, x1, y1);
 	}
-
 
 	// ---- input ----
 
@@ -723,6 +715,82 @@ public final class PreviewScreen extends Screen {
 		Ui.ellipse(g, cx, cy, 8.0F, 8.0F, 1.0F, 0, Ui.fade(color, 0.6F));
 		Ui.ellipse(g, cx, cy, 5.0F, 5.0F, 1.4F, 0, color);
 		Ui.dot(g, cx, cy, 1.8F, color);
+	}
+
+	/** A small picture of each effect style, so the cards tell them apart. */
+	private static Icon styleIcon(Fx.Kind kind, int style) {
+		return switch (kind) {
+			case HIT -> switch (style) {
+				case 2 -> (g, cx, cy, c) -> { // spark
+					for (int i = 0; i < 8; i++) {
+						float a = i * Mth.TWO_PI / 8.0F + 0.2F;
+						float len = i % 2 == 0 ? 9.0F : 5.5F;
+						Ui.stroke(g, cx + Mth.cos(a) * 2.0F, cy + Mth.sin(a) * 2.0F, cx + Mth.cos(a) * len, cy + Mth.sin(a) * len, 1.0F, c);
+					}
+					Ui.dot(g, cx, cy, 2.2F, 0xFFFFFFFF);
+				};
+				case 3 -> (g, cx, cy, c) -> { // shockwave
+					Ui.ellipse(g, cx, cy + 2.0F, 10.0F, 3.0F, 1.3F, 0, c);
+					Ui.ellipse(g, cx, cy + 2.0F, 6.0F, 1.8F, 1.0F, 0, Ui.fade(c, 0.6F));
+					Ui.dot(g, cx, cy - 4.0F, 2.0F, c);
+				};
+				case 4 -> (g, cx, cy, c) -> { // bloom
+					Ui.dot(g, cx, cy, 6.5F, Ui.fade(c, 0.35F));
+					Ui.dot(g, cx, cy, 3.5F, Ui.mix(c, 0xFFFFFFFF, 0.6F));
+					for (int i = 0; i < 4; i++) {
+						float a = i * Mth.HALF_PI + 0.4F;
+						Ui.stroke(g, cx - Mth.cos(a) * 10.0F, cy - Mth.sin(a) * 10.0F, cx + Mth.cos(a) * 10.0F, cy + Mth.sin(a) * 10.0F, 0.5F, Ui.fade(c, 0.7F));
+					}
+				};
+				case 5 -> (g, cx, cy, c) -> { // soul
+					for (int i = 0; i < 9; i++) {
+						float f = i / 8.0F;
+						float x = cx + Mth.sin(f * Mth.TWO_PI * 1.2F) * 6.0F * (1.0F - f * 0.4F);
+						Ui.dot(g, x, cy + 8.0F - f * 16.0F, 1.0F + f * 1.4F, Ui.fade(Ui.mix(c, 0xFF9FF5FF, 0.6F), 0.4F + f * 0.6F));
+					}
+				};
+				case 6 -> (g, cx, cy, c) -> { // slash
+					Ui.ellipse(g, cx - 2.0F, cy + 1.0F, 9.0F, 7.0F, 1.6F, 1, c);
+					Ui.ellipse(g, cx + 2.0F, cy - 1.0F, 8.0F, 6.0F, 1.2F, 2, Ui.mix(c, 0xFF6BE4FF, 0.7F));
+				};
+				default -> (g, cx, cy, c) -> { // ring
+					Ui.ellipse(g, cx, cy, 8.0F, 8.0F, 1.6F, 0, c);
+					Ui.dot(g, cx, cy, 2.5F, Ui.fade(c, 0.5F));
+				};
+			};
+			case KILL -> switch (style) {
+				case 2 -> (g, cx, cy, c) -> { // light beam
+					Ui.round(g, Math.round(cx - 2), Math.round(cy - 11), 4, 18, 2.0F, Ui.mix(c, 0xFFFFFFFF, 0.6F));
+					Ui.ellipse(g, cx, cy + 8.0F, 9.0F, 2.5F, 1.2F, 0, c);
+				};
+				case 3 -> (g, cx, cy, c) -> { // shatter
+					Ui.diamond(g, cx - 5.0F, cy - 2.0F, 5.0F, 8.0F, c);
+					Ui.diamond(g, cx + 4.0F, cy - 5.0F, 4.0F, 6.0F, Ui.mix(c, 0xFF6BE4FF, 0.7F));
+					Ui.diamond(g, cx + 3.0F, cy + 5.0F, 5.0F, 7.0F, Ui.fade(c, 0.7F));
+				};
+				default -> PreviewScreen::killIcon; // liquid glass bubble
+			};
+			case MACE -> switch (style) {
+				case 2 -> (g, cx, cy, c) -> { // crack
+					for (int i = 0; i < 5; i++) {
+						float a = i * Mth.TWO_PI / 5.0F + 0.3F;
+						float mx = cx + Mth.cos(a) * 5.0F;
+						float my = cy + Mth.sin(a) * 2.5F + 2.0F;
+						Ui.stroke(g, cx, cy + 2.0F, mx, my, 1.0F, c);
+						Ui.stroke(g, mx, my, mx + Mth.cos(a + 0.6F) * 5.0F, my + Mth.sin(a + 0.6F) * 2.5F, 0.8F, c);
+					}
+				};
+				case 3 -> (g, cx, cy, c) -> { // gold slam
+					Ui.round(g, Math.round(cx - 2), Math.round(cy - 10), 4, 16, 2.0F, c);
+					Ui.ellipse(g, cx, cy + 7.0F, 10.0F, 3.0F, 1.3F, 0, c);
+				};
+				default -> (g, cx, cy, c) -> { // smash
+					Ui.ellipse(g, cx, cy + 3.0F, 10.0F, 3.0F, 1.4F, 0, c);
+					Ui.ellipse(g, cx, cy + 3.0F, 5.5F, 1.7F, 1.0F, 0, Ui.fade(c, 0.6F));
+					Ui.dot(g, cx, cy - 4.0F, 3.0F, c);
+				};
+			};
+		};
 	}
 
 	private static void maceIcon(GuiGraphics g, float cx, float cy, int color) {

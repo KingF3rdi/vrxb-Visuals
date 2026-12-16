@@ -157,10 +157,33 @@ public final class DevShot {
 		}, 40));
 		STEPS.add(new Step("vrxb_preview_fx", () -> {
 			dev.itemtweaks.screen.PreviewScreen screen = new dev.itemtweaks.screen.PreviewScreen(null);
-			dev.itemtweaks.screen.PreviewScreen.showTab(1);
+			dev.itemtweaks.screen.PreviewScreen.showTab(4);
 			Minecraft.getInstance().setScreen(screen);
 			screen.play(dev.itemtweaks.visual.Fx.Kind.HIT);
 		}, 7));
+		// every effect style in the wardrobe, to check they all look different: vrxb_fx_h1..h6, k1..k3, m1..m3
+		String[] kinds = {"h", "k", "m"};
+		int[] counts = {6, 3, 3};
+		for (int k = 0; k < 3; k++) {
+			for (int s = 1; s <= counts[k]; s++) {
+				int kind = k;
+				int style = s;
+				int delay = kind == 0 && style == 2 ? 3 : kind == 0 ? 5 : 8;
+				STEPS.add(new Step("vrxb_fx_" + kinds[k] + s, () -> {
+					ClientConfig c = ClientConfig.get();
+					dev.itemtweaks.visual.Fx.Kind fx = dev.itemtweaks.visual.Fx.Kind.values()[kind];
+					switch (fx) {
+						case HIT -> c.hitEffect = style;
+						case KILL -> c.killEffect = style;
+						case MACE -> c.maceEffect = style;
+					}
+					dev.itemtweaks.screen.PreviewScreen screen = new dev.itemtweaks.screen.PreviewScreen(null);
+					dev.itemtweaks.screen.PreviewScreen.showTab(4 + kind);
+					Minecraft.getInstance().setScreen(screen);
+					screen.play(fx);
+				}, delay));
+			}
+		}
 		STEPS.add(new Step("vrxb_picker", () -> {
 			dev.itemtweaks.config.ClientConfig c = dev.itemtweaks.config.ClientConfig.get();
 			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.ColorPickerScreen(null, "Outline color", () -> c.outlineColor, v -> c.outlineColor = v));

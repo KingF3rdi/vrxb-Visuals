@@ -200,7 +200,7 @@ public final class ShatterFx {
 	}
 
 	/** A short pillar of white light that shoots up and thins out. */
-	private static void beam(VertexConsumer buffer, PoseStack.Pose pose, Vec3 at, float height, float t, int rgb) {
+	static void beam(VertexConsumer buffer, PoseStack.Pose pose, Vec3 at, float height, float t, int rgb) {
 		float life = Mth.clamp(t / 0.45F, 0.0F, 1.0F);
 		if (life >= 1.0F) {
 			return;

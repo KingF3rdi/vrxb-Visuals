@@ -4,30 +4,37 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import org.joml.Vector3f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 
-import dev.itemtweaks.client.ui.Ui;
 import dev.itemtweaks.config.ClientConfig;
 
-/** Hit, kill and mace effects: an expanding ring in the world plus a short burst of particles. */
+/**
+ * Hit, kill and mace effects, each style its own glowing 3D shape (white-hot core, colored glow): a ring, spark
+ * spikes, a ground shockwave, a bloom of light with rays, soul spirals, blade slashes; a glass bubble, a beam of
+ * light, the body shattering; a ground smash, glowing cracks, a gold pillar.
+ */
 public final class Fx {
 	public static final String[] HITS = {"Off", "Ring", "Spark", "Shockwave", "Bloom", "Soul", "Slash"};
 	private static final int SLASH = 6;
-	/** A glass bubble with a ground ripple, just the glass rings, or the body breaking apart. */
-	public static final String[] KILLS = {"Off", "Liquid glass", "Glass rings", "Shatter"};
+	public static final String[] KILLS = {"Off", "Liquid glass", "Light beam", "Shatter"};
 	private static final int SHATTER = 3;
 	public static final String[] MACES = {"Off", "Smash", "Crack", "Gold slam"};
-	private static final long LIFE = 700L;
 	private static final List<Burst> bursts = new ArrayList<>();
 	private static int pendingKill = -1;
 
@@ -35,7 +42,7 @@ public final class Fx {
 	}
 
 	public static void register() {
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> render());
+		WorldRenderEvents.AFTER_ENTITIES.register(Fx::render);
 	}
 
 	public static void onAttack(LivingEntity target) {
@@ -47,9 +54,9 @@ public final class Fx {
 		Vec3 at = target.position().add(0.0, target.getBbHeight() * 0.55, 0.0);
 		boolean mace = minecraft.player.getMainHandItem().is(Items.MACE) && minecraft.player.fallDistance > 1.4F;
 		if (mace && config.maceEffect > 0) {
-			burst(at, config.maceEffect, 0xFFD45A, Kind.MACE);
+			burst(at, (float) target.getY(), config.maceEffect, 0xFFD45A, Kind.MACE);
 		} else if (config.hitEffect > 0) {
-			burst(at, config.hitEffect, config.effectColor, Kind.HIT);
+			burst(at, (float) target.getY(), config.hitEffect, config.effectColor, Kind.HIT);
 		}
 		pendingKill = target.getId();
 		Cue.hit();
@@ -67,11 +74,10 @@ public final class Fx {
 		}
 		if (minecraft.level == null || minecraft.player == null) {
 			bursts.clear();
-			return;
 		}
 	}
 
-	/** victim may be null; hide takes the real body away while it shatters (not in previews). */
+	/** victim may be null; hide takes the real body away while it shatters. */
 	public static void playKill(Vec3 at, float groundY, LivingEntity victim, boolean hide) {
 		ClientConfig config = ClientConfig.get();
 		int style = killStyle();
@@ -83,110 +89,399 @@ public final class Fx {
 		} else if (style == 1) {
 			KillFx.burst(at, groundY);
 		} else {
-			burst(at, style, config.effectColor, Kind.KILL);
+			burst(at, groundY, style, config.effectColor, Kind.KILL);
 		}
 		Cue.kill();
 	}
 
-	/** Plays the selected effect in front of you, for the preview menu. */
+	/** Plays the selected effect on your own body, for the wardrobe (seen from the front camera). */
 	public static void preview(Kind kind) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.player == null) {
 			return;
 		}
 		ClientConfig config = ClientConfig.get();
-		Vec3 look = minecraft.player.getLookAngle();
-		Vec3 at = minecraft.player.getEyePosition().add(look.scale(3.0)).add(0.0, -0.4, 0.0);
+		LivingEntity self = minecraft.player;
+		Vec3 at = self.position().add(0.0, self.getBbHeight() * 0.55, 0.0);
+		float ground = (float) self.getY();
 		int style = switch (kind) {
 			case HIT -> config.hitEffect;
 			case KILL -> config.killEffect;
 			case MACE -> config.maceEffect;
 		};
 		if (style <= 0) {
-			style = 1;
-		}
-		if (kind == Kind.KILL) {
-			playKill(at, (float) at.y - 0.9F, minecraft.player, false); // shatter borrows your own body for the preview
 			return;
 		}
-		burst(at, style, kind == Kind.MACE ? 0xFFD45A : config.effectColor, kind);
+		if (kind == Kind.KILL) {
+			playKill(at, ground, self, true); // your body breaks apart for a moment, then comes back
+			return;
+		}
+		burst(at, ground, style, kind == Kind.MACE ? 0xFFD45A : config.effectColor, kind);
 	}
 
-	private static void burst(Vec3 at, int style, int color, Kind kind) {
+	private static void burst(Vec3 at, float ground, int style, int color, Kind kind) {
 		if (kind == Kind.HIT && style == SLASH) {
 			SlashFx.play(at, color);
 			return;
 		}
-		Burst burst = new Burst(at, style, color & 0xFFFFFF, System.currentTimeMillis(), kind);
+		Burst burst = new Burst(at, ground, style, color & 0xFFFFFF, System.currentTimeMillis(), kind);
 		bursts.add(burst);
 		if (bursts.size() > 24) {
 			bursts.remove(0);
 		}
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.level != null && minecraft.player != null && kind != Kind.KILL) {
+		if (minecraft.level != null && minecraft.player != null) {
 			spawn(minecraft, burst);
 		}
 	}
 
-	private static void render() {
+	private static long life(Burst burst) {
+		return switch (burst.kind) {
+			case HIT -> switch (burst.style) {
+				case 2 -> 320L;
+				case 4 -> 650L;
+				case 5 -> 950L;
+				default -> 500L;
+			};
+			case KILL -> 1200L;
+			case MACE -> burst.style == 2 ? 1300L : 800L;
+		};
+	}
+
+	// ---- rendering ----
+
+	private static void render(WorldRenderContext context) {
+		if (bursts.isEmpty()) {
+			return;
+		}
+		Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+		VertexConsumer buffer = context.consumers().getBuffer(RenderTypes.debugQuads());
+		PoseStack.Pose pose = context.matrices().last();
 		long now = System.currentTimeMillis();
 		Iterator<Burst> iterator = bursts.iterator();
 		while (iterator.hasNext()) {
 			Burst burst = iterator.next();
-			float t = (now - burst.born) / (float) LIFE;
+			float t = (now - burst.born) / (float) life(burst);
 			if (t >= 1.0F) {
 				iterator.remove();
 				continue;
 			}
-			float ease = 1.0F - (1.0F - t) * (1.0F - t);
-			float fade = 1.0F - t;
-			int glass = Math.round(150 * fade * fade);
-			int sheen = Math.round(110 * fade);
-			float reach = burst.kind == Kind.MACE ? 2.4F : burst.kind == Kind.KILL ? 1.8F : 1.15F;
-			float radius = 0.12F + ease * reach;
-			Vec3 at = burst.at.add(0.0, ease * (burst.kind == Kind.KILL ? 0.85 : 0.05), 0.0);
-			float width = 0.7F + fade * 1.6F;
-			Gizmos.circle(at, radius * 1.12F, GizmoStyle.stroke(Ui.withAlpha(burst.color, Math.round(glass * 0.38F)), width * 2.4F)).setAlwaysOnTop();
-			Gizmos.circle(at, radius, GizmoStyle.stroke(Ui.withAlpha(burst.color, glass), width)).setAlwaysOnTop();
-			Gizmos.circle(at, radius * 0.94F, GizmoStyle.stroke(Ui.withAlpha(0xFFFFFF, sheen), width * 0.28F)).setAlwaysOnTop();
-			if (burst.kind == Kind.KILL) {
-				Gizmos.line(burst.at, at.add(0.0, 0.6, 0.0), Ui.withAlpha(burst.color, Math.round(glass * 0.7F)), 1.2F).setAlwaysOnTop();
+			Vector3f c = vec(burst.at.subtract(camera));
+			Vector3f feet = new Vector3f(c.x, (float) (burst.ground - camera.y) + 0.03F, c.z);
+			Vector3f n = new Vector3f(c).negate().normalize(); // toward the camera
+			Vector3f u = new Vector3f(n).cross(0.0F, 1.0F, 0.0F);
+			if (u.lengthSquared() < 1.0E-4F) {
+				u.set(1.0F, 0.0F, 0.0F);
+			}
+			u.normalize();
+			Vector3f v = new Vector3f(u).cross(n).normalize();
+			// billboards sit a little in front of the body, so it doesn't swallow half of them
+			Vector3f front = new Vector3f(n).mul(0.5F).add(c);
+			RandomSource random = RandomSource.create(burst.born);
+			Draw d = new Draw(buffer, pose, n);
+			int rgb = burst.color;
+			switch (burst.kind) {
+				case HIT -> hit(d, burst.style, t, rgb, front, c, u, v, random);
+				case KILL -> lightBeam(d, t, rgb, front, feet, u, v, random, buffer, pose);
+				case MACE -> mace(d, burst.style, t, rgb, front, feet, u, v, random, buffer, pose);
 			}
 		}
 	}
 
+	private static void hit(Draw d, int style, float t, int rgb, Vector3f front, Vector3f c, Vector3f u, Vector3f v, RandomSource random) {
+		float ease = ease(t);
+		float fade = 1.0F - t;
+		switch (style) {
+			case 2 -> { // spark: sharp white spikes shooting out
+				d.glow(front, u, v, 0.45F * (1.0F - ease * 0.5F), rgb, fade * fade, 0.9F);
+				for (int i = 0; i < 12; i++) {
+					float a = random.nextFloat() * Mth.TWO_PI;
+					Vector3f dir = new Vector3f(u).mul(Mth.cos(a)).add(new Vector3f(v).mul(Mth.sin(a)));
+					float length = (0.5F + random.nextFloat() * 0.7F) * (1.0F - ease * 0.7F);
+					d.spike(front, dir, 0.08F + ease * 0.7F, length, 0.045F, rgb, fade);
+				}
+			}
+			case 3 -> { // shockwave: flat rings racing out around the body
+				Vector3f x = new Vector3f(1.0F, 0.0F, 0.0F);
+				Vector3f z = new Vector3f(0.0F, 0.0F, 1.0F);
+				d.ring(c, x, z, 0.3F + ease * 2.0F, 0.28F * fade + 0.05F, rgb, fade);
+				float late = Mth.clamp((t - 0.15F) / 0.85F, 0.0F, 1.0F);
+				if (late > 0.0F) {
+					d.ring(new Vector3f(c).add(0.0F, -0.35F, 0.0F), x, z, 0.2F + ease(late) * 1.5F, 0.12F, BoxFx.mix(rgb, 0xFFFFFF, 0.6F), 1.0F - late);
+				}
+				d.ring(front, u, v, 0.2F + ease * 0.8F, 0.1F, rgb, fade * 0.6F);
+			}
+			case 4 -> { // bloom: a pop of light with long rays
+				d.glow(front, u, v, 0.4F + ease * 1.0F, rgb, 0.95F * (float) Math.pow(fade, 1.5), 0.85F);
+				d.glow(front, u, v, 1.0F + ease * 1.8F, rgb, 0.3F * fade, 0.0F);
+				for (int i = 0; i < 8; i++) {
+					float a = i * Mth.TWO_PI / 8.0F + t * 0.8F + random.nextFloat() * 0.2F;
+					Vector3f dir = new Vector3f(u).mul(Mth.cos(a)).add(new Vector3f(v).mul(Mth.sin(a)));
+					d.spike(front, dir, 0.1F, 0.6F + 1.4F * ease * (0.6F + random.nextFloat() * 0.4F), 0.03F, rgb, fade * 0.9F);
+				}
+			}
+			case 5 -> { // soul: three ghostly spirals winding up around the body
+				int soul = BoxFx.mix(rgb, 0x9FF5FF, 0.75F);
+				float head = ease * 1.15F; // how far up the spiral has climbed
+				float tail = Math.max(0.0F, t * 1.3F - 0.3F);
+				for (int k = 0; k < 3; k++) {
+					Vector3f last = null;
+					float lastF = 0.0F;
+					for (int s = 0; s <= 28; s++) {
+						float f = s / 28.0F;
+						if (f > head) {
+							break;
+						}
+						float angle = f * Mth.TWO_PI * 1.4F + k * Mth.TWO_PI / 3.0F + t * 3.0F;
+						float radius = 0.6F * (1.0F - f * 0.5F);
+						Vector3f p = new Vector3f(c).add(Mth.cos(angle) * radius, -0.7F + f * 1.9F, Mth.sin(angle) * radius);
+						if (last != null && f > tail) {
+							// brightest at the climbing tip, fading behind it
+							float a0 = fade * Mth.clamp((lastF - tail) / Math.max(0.05F, head - tail), 0.0F, 1.0F);
+							float a1 = fade * Mth.clamp((f - tail) / Math.max(0.05F, head - tail), 0.0F, 1.0F);
+							d.band(last, p, 0.035F + 0.03F * a0, 0.035F + 0.03F * a1, soul, a0, a1);
+						}
+						last = p;
+						lastF = f;
+					}
+				}
+				d.glow(front, u, v, 0.5F, soul, 0.4F * fade, 0.5F);
+			}
+			default -> { // ring: a crisp glowing ring that snaps open, with a flash
+				d.ring(front, u, v, 0.15F + ease * 0.95F, 0.16F * fade + 0.04F, rgb, fade);
+				if (t < 0.3F) {
+					d.glow(front, u, v, 0.55F, rgb, 1.0F - t / 0.3F, 0.9F);
+				}
+			}
+		}
+	}
+
+	/** Kill: a pillar of light shoots up, a flash, a ring over the ground and streaks rising. */
+	private static void lightBeam(Draw d, float t, int rgb, Vector3f front, Vector3f feet, Vector3f u, Vector3f v, RandomSource random,
+			VertexConsumer buffer, PoseStack.Pose pose) {
+		float ease = ease(t);
+		float fade = 1.0F - t;
+		ShatterFx.beam(buffer, pose, new Vec3(feet.x, feet.y, feet.z), 1.9F, t * 0.9F, rgb);
+		if (t < 0.35F) {
+			d.glow(front, u, v, 1.4F, rgb, 1.0F - t / 0.35F, 0.95F);
+		}
+		d.ring(feet, new Vector3f(1.0F, 0.0F, 0.0F), new Vector3f(0.0F, 0.0F, 1.0F), 0.3F + ease * 2.6F, 0.22F * fade + 0.04F, rgb, fade);
+		Vector3f up = new Vector3f(0.0F, 1.0F, 0.0F);
+		for (int i = 0; i < 12; i++) {
+			float a = random.nextFloat() * Mth.TWO_PI;
+			float r = 0.2F + random.nextFloat() * 0.6F;
+			Vector3f base = new Vector3f(feet).add(Mth.cos(a) * r, 0.0F, Mth.sin(a) * r);
+			float delay = random.nextFloat() * 0.3F;
+			float local = Mth.clamp((t - delay) / 0.7F, 0.0F, 1.0F);
+			if (local > 0.0F && local < 1.0F) {
+				d.spike(base, up, ease(local) * (2.0F + random.nextFloat() * 1.5F), 0.5F, 0.035F, BoxFx.mix(rgb, 0xFFFFFF, 0.5F), 1.0F - local);
+			}
+		}
+	}
+
+	private static void mace(Draw d, int style, float t, int rgb, Vector3f front, Vector3f feet, Vector3f u, Vector3f v, RandomSource random,
+			VertexConsumer buffer, PoseStack.Pose pose) {
+		float ease = ease(t);
+		float fade = 1.0F - t;
+		Vector3f x = new Vector3f(1.0F, 0.0F, 0.0F);
+		Vector3f z = new Vector3f(0.0F, 0.0F, 1.0F);
+		switch (style) {
+			case 2 -> { // crack: glowing fissures run out over the ground
+				float grow = ease(Mth.clamp(t / 0.25F, 0.0F, 1.0F));
+				float alpha = 1.0F - smooth(0.55F, 1.0F, t);
+				for (int i = 0; i < 9; i++) {
+					float a = i * Mth.TWO_PI / 9.0F + (random.nextFloat() - 0.5F) * 0.5F;
+					float reach = (1.4F + random.nextFloat() * 1.4F) * grow;
+					Vector3f p = new Vector3f(feet);
+					int steps = 5;
+					for (int s = 0; s < steps; s++) {
+						a += (random.nextFloat() - 0.5F) * 0.8F;
+						Vector3f dir = new Vector3f(Mth.cos(a), 0.0F, Mth.sin(a));
+						float len = reach / steps;
+						float width = 0.09F * (1.0F - s / (float) steps) + 0.02F;
+						d.flat(p, dir, len, width, rgb, alpha);
+						p.add(new Vector3f(dir).mul(len));
+					}
+				}
+				d.glow(feet, x, z, 0.9F * grow, rgb, 0.5F * alpha, 0.6F);
+				if (t < 0.25F) {
+					d.glow(front, u, v, 1.0F, rgb, 1.0F - t / 0.25F, 0.9F);
+				}
+			}
+			case 3 -> { // gold slam: a gold pillar and a ring
+				ShatterFx.beam(buffer, pose, new Vec3(feet.x, feet.y, feet.z), 1.8F, t * 0.8F, rgb);
+				d.ring(feet, x, z, 0.4F + ease * 2.8F, 0.3F * fade + 0.05F, rgb, fade);
+				d.glow(front, u, v, 0.8F + ease * 0.6F, rgb, 0.8F * fade * fade, 0.8F);
+			}
+			default -> { // smash: two shockwaves over the ground and a flash at the hit
+				d.ring(feet, x, z, 0.4F + ease * 3.2F, 0.4F * fade + 0.06F, rgb, fade);
+				float late = Mth.clamp((t - 0.12F) / 0.88F, 0.0F, 1.0F);
+				if (late > 0.0F) {
+					d.ring(feet, x, z, 0.3F + ease(late) * 2.2F, 0.18F, BoxFx.mix(rgb, 0xFFFFFF, 0.6F), 1.0F - late);
+				}
+				d.glow(feet, x, z, 1.2F + ease, rgb, 0.35F * fade, 0.3F);
+				if (t < 0.3F) {
+					d.glow(front, u, v, 1.1F, rgb, 1.0F - t / 0.3F, 0.95F);
+				}
+			}
+		}
+	}
+
+	/** Camera-relative quads with a white core and a colored glow. */
+	private record Draw(VertexConsumer buffer, PoseStack.Pose pose, Vector3f toCamera) {
+		private static final int SEGMENTS = 40;
+
+		void vertex(Vector3f p, int argb) {
+			this.buffer.addVertex(this.pose, p.x, p.y, p.z).setColor(argb);
+		}
+
+		void quad(Vector3f a, Vector3f b, Vector3f c, Vector3f e, int ca, int cb, int cc, int ce) {
+			this.vertex(a, ca);
+			this.vertex(b, cb);
+			this.vertex(c, cc);
+			this.vertex(e, ce);
+		}
+
+		/** A soft round glow in the plane of u and v: whiteness at the center, gone at the edge. */
+		void glow(Vector3f c, Vector3f u, Vector3f v, float radius, int rgb, float alpha, float white) {
+			int center = argb(BoxFx.mix(rgb, 0xFFFFFF, white), alpha);
+			int edge = argb(rgb, 0.0F);
+			int mid = argb(BoxFx.mix(rgb, 0xFFFFFF, white * 0.4F), alpha * 0.45F);
+			for (int i = 0; i < SEGMENTS; i++) {
+				Vector3f d0 = dir(u, v, i);
+				Vector3f d1 = dir(u, v, i + 1);
+				Vector3f m0 = new Vector3f(d0).mul(radius * 0.45F).add(c);
+				Vector3f m1 = new Vector3f(d1).mul(radius * 0.45F).add(c);
+				this.quad(c, m0, m1, c, center, mid, mid, center);
+				this.quad(m0, new Vector3f(d0).mul(radius).add(c), new Vector3f(d1).mul(radius).add(c), m1, mid, edge, edge, mid);
+			}
+		}
+
+		/** A ring in the plane of u and v: a white-hot line with a colored glow inside and out. */
+		void ring(Vector3f c, Vector3f u, Vector3f v, float radius, float width, int rgb, float alpha) {
+			// offset (share of width), alpha, whiteness
+			float[][] profile = {{-1.2F, 0.0F, 0.0F}, {-0.35F, 0.55F, 0.2F}, {0.0F, 1.0F, 0.85F}, {0.3F, 0.55F, 0.2F}, {1.0F, 0.0F, 0.0F}};
+			for (int i = 0; i < SEGMENTS; i++) {
+				Vector3f d0 = dir(u, v, i);
+				Vector3f d1 = dir(u, v, i + 1);
+				for (int k = 0; k + 1 < profile.length; k++) {
+					float r0 = Math.max(0.0F, radius + profile[k][0] * width);
+					float r1 = Math.max(0.0F, radius + profile[k + 1][0] * width);
+					int c0 = argb(BoxFx.mix(rgb, 0xFFFFFF, profile[k][2]), profile[k][1] * alpha);
+					int c1 = argb(BoxFx.mix(rgb, 0xFFFFFF, profile[k + 1][2]), profile[k + 1][1] * alpha);
+					this.quad(new Vector3f(d0).mul(r0).add(c), new Vector3f(d0).mul(r1).add(c), new Vector3f(d1).mul(r1).add(c),
+							new Vector3f(d1).mul(r0).add(c), c0, c1, c1, c0);
+				}
+			}
+		}
+
+		/** A tapered streak along dir, turned to face the camera: white core, colored glow around it. */
+		void spike(Vector3f c, Vector3f dir, float start, float length, float width, int rgb, float alpha) {
+			Vector3f side = new Vector3f(dir).cross(this.toCamera);
+			if (side.lengthSquared() < 1.0E-6F) {
+				return;
+			}
+			side.normalize();
+			this.streak(c, dir, side, start, length, width, rgb, alpha);
+		}
+
+		/** The same streak lying flat on the ground. */
+		void flat(Vector3f c, Vector3f dir, float length, float width, int rgb, float alpha) {
+			Vector3f side = new Vector3f(-dir.z, 0.0F, dir.x);
+			this.streak(c, dir, side, 0.0F, length, width, rgb, alpha);
+		}
+
+		/** One piece of a smooth ribbon from a to b, facing the camera, white core and colored glow. */
+		void band(Vector3f a, Vector3f b, float wa, float wb, int rgb, float alphaA, float alphaB) {
+			Vector3f side = new Vector3f(b).sub(a).cross(this.toCamera);
+			if (side.lengthSquared() < 1.0E-8F) {
+				return;
+			}
+			side.normalize();
+			int coreA = argb(BoxFx.mix(rgb, 0xFFFFFF, 0.7F), alphaA);
+			int coreB = argb(BoxFx.mix(rgb, 0xFFFFFF, 0.7F), alphaB);
+			int glowA = argb(rgb, alphaA * 0.5F);
+			int glowB = argb(rgb, alphaB * 0.5F);
+			int none = argb(rgb, 0.0F);
+			Vector3f sa = new Vector3f(side).mul(wa);
+			Vector3f sb = new Vector3f(side).mul(wb);
+			Vector3f ga = new Vector3f(side).mul(wa * 3.5F);
+			Vector3f gb = new Vector3f(side).mul(wb * 3.5F);
+			this.quad(new Vector3f(a).sub(sa), new Vector3f(a).add(sa), new Vector3f(b).add(sb), new Vector3f(b).sub(sb), coreA, coreA, coreB, coreB);
+			this.quad(new Vector3f(a).add(sa), new Vector3f(a).add(ga), new Vector3f(b).add(gb), new Vector3f(b).add(sb), glowA, none, none, glowB);
+			this.quad(new Vector3f(a).sub(sa), new Vector3f(a).sub(ga), new Vector3f(b).sub(gb), new Vector3f(b).sub(sb), glowA, none, none, glowB);
+		}
+
+		private void streak(Vector3f c, Vector3f dir, Vector3f side, float start, float length, float width, int rgb, float alpha) {
+			Vector3f base = new Vector3f(dir).mul(start).add(c);
+			Vector3f tip = new Vector3f(dir).mul(start + length).add(c);
+			int core = argb(BoxFx.mix(rgb, 0xFFFFFF, 0.8F), alpha);
+			int coreTip = argb(BoxFx.mix(rgb, 0xFFFFFF, 0.8F), alpha * 0.2F);
+			int glow = argb(rgb, alpha * 0.45F);
+			int none = argb(rgb, 0.0F);
+			Vector3f w = new Vector3f(side).mul(width);
+			Vector3f g = new Vector3f(side).mul(width * 3.5F);
+			Vector3f wt = new Vector3f(side).mul(width * 0.25F);
+			// core
+			this.quad(new Vector3f(base).sub(w), new Vector3f(base).add(w), new Vector3f(tip).add(wt), new Vector3f(tip).sub(wt), core, core, coreTip, coreTip);
+			// glow on both sides
+			this.quad(new Vector3f(base).add(w), new Vector3f(base).add(g), new Vector3f(tip).add(wt), new Vector3f(tip).add(wt), glow, none, none, none);
+			this.quad(new Vector3f(base).sub(w), new Vector3f(base).sub(g), new Vector3f(tip).sub(wt), new Vector3f(tip).sub(wt), glow, none, none, none);
+		}
+
+		private static Vector3f dir(Vector3f u, Vector3f v, int i) {
+			float a = i * Mth.TWO_PI / SEGMENTS;
+			return new Vector3f(u).mul(Mth.cos(a)).add(new Vector3f(v).mul(Mth.sin(a)));
+		}
+	}
+
+	private static Vector3f vec(Vec3 v) {
+		return new Vector3f((float) v.x, (float) v.y, (float) v.z);
+	}
+
+	private static int argb(int rgb, float alpha) {
+		return (Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255) << 24) | (rgb & 0xFFFFFF);
+	}
+
+	private static float ease(float x) {
+		return 1.0F - (1.0F - x) * (1.0F - x) * (1.0F - x);
+	}
+
+	private static float smooth(float from, float to, float x) {
+		float t = Mth.clamp((x - from) / (to - from), 0.0F, 1.0F);
+		return t * t * (3.0F - 2.0F * t);
+	}
+
 	private static void spawn(Minecraft minecraft, Burst burst) {
-		ParticleOptions particle = switch (burst.kind) {
-			case MACE -> burst.style == 3 ? ParticleTypes.WAX_ON : ParticleTypes.SONIC_BOOM;
-			case KILL -> switch (burst.style) {
-				case 2 -> ParticleTypes.ELECTRIC_SPARK;
-				case 3 -> ParticleTypes.FIREWORK;
-				case 4 -> ParticleTypes.SOUL;
-				default -> ParticleTypes.END_ROD;
-			};
-			case HIT -> switch (burst.style) {
-				case 2 -> ParticleTypes.CRIT;
-				case 3 -> ParticleTypes.SWEEP_ATTACK;
-				case 4 -> ParticleTypes.TOTEM_OF_UNDYING;
-				case 5 -> ParticleTypes.SOUL;
-				default -> ParticleTypes.ENCHANTED_HIT;
-			};
-		};
-		int count = burst.kind == Kind.MACE && burst.style == 1 ? 6 : burst.style == 4 ? 22 : 16;
+		ParticleOptions particle;
+		int count;
+		switch (burst.kind) {
+			case MACE -> {
+				particle = burst.style == 3 ? ParticleTypes.WAX_ON : ParticleTypes.POOF;
+				count = 18;
+			}
+			case KILL -> {
+				particle = ParticleTypes.END_ROD;
+				count = 14;
+			}
+			default -> {
+				particle = switch (burst.style) {
+					case 2 -> ParticleTypes.CRIT;
+					case 3 -> ParticleTypes.CLOUD;
+					case 4 -> ParticleTypes.END_ROD;
+					case 5 -> ParticleTypes.SOUL;
+					default -> ParticleTypes.ENCHANTED_HIT;
+				};
+				count = burst.style == 3 ? 8 : 12;
+			}
+		}
 		var random = minecraft.player.getRandom();
+		Vec3 at = burst.kind == Kind.MACE ? new Vec3(burst.at.x, burst.ground + 0.1, burst.at.z) : burst.at;
 		for (int i = 0; i < count; i++) {
 			double ox = (random.nextDouble() - 0.5) * 0.7;
 			double oy = (random.nextDouble() - 0.35) * 0.7;
 			double oz = (random.nextDouble() - 0.5) * 0.7;
-			minecraft.level.addParticle(particle, burst.at.x, burst.at.y, burst.at.z, ox * 1.4, 0.12 + Math.abs(oy), oz * 1.4);
-		}
-		if (burst.kind == Kind.HIT) {
-			for (int i = 0; i < 8; i++) {
-				double ox = (random.nextDouble() - 0.5) * 0.35;
-				double oy = random.nextDouble() * 0.25;
-				double oz = (random.nextDouble() - 0.5) * 0.35;
-				minecraft.level.addParticle(ParticleTypes.CRIT, burst.at.x, burst.at.y, burst.at.z, ox, oy, oz);
-			}
+			minecraft.level.addParticle(particle, at.x, at.y, at.z, ox * 0.6, 0.05 + Math.abs(oy) * 0.3, oz * 0.6);
 		}
 	}
 
@@ -196,25 +491,12 @@ public final class Fx {
 		return style <= 0 ? 0 : style < KILLS.length ? style : 1;
 	}
 
-	public static float previewAge(Kind kind) {
-		long now = System.currentTimeMillis();
-		float best = 1.0F;
-		for (int i = bursts.size() - 1; i >= 0; i--) {
-			Burst burst = bursts.get(i);
-			if (burst.kind == kind) {
-				best = Mth.clamp((now - burst.born) / (float) LIFE, 0.0F, 1.0F);
-				break;
-			}
-		}
-		return best;
-	}
-
 	public enum Kind {
 		HIT,
 		KILL,
 		MACE
 	}
 
-	private record Burst(Vec3 at, int style, int color, long born, Kind kind) {
+	private record Burst(Vec3 at, float ground, int style, int color, long born, Kind kind) {
 	}
 }

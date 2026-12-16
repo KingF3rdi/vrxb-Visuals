@@ -160,7 +160,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Only my shield", "Other players' shields stay plain.", () -> c.shieldOnlyMine, v -> c.shieldOnlyMine = v));
 				this.rows.add(cycle("Shield break sound", "Replaces the vanilla break.", () -> c.shieldSound, v -> c.shieldSound = v, dev.itemtweaks.visual.Cue.SHIELDS));
 				this.rows.add(cycle("Hit effect", "The burst when you land a hit.", () -> c.hitEffect, v -> c.hitEffect = v, dev.itemtweaks.visual.Fx.HITS));
-				this.rows.add(cycle("Kill effect", "Liquid glass where they die. No particles.", () -> c.killEffect, v -> c.killEffect = v, dev.itemtweaks.visual.Fx.KILLS));
+				this.rows.add(cycle("Kill effect", "What happens where they die.", () -> c.killEffect, v -> c.killEffect = v, dev.itemtweaks.visual.Fx.KILLS));
 				this.rows.add(cycle("Mace effect", "The burst on a mace smash.", () -> c.maceEffect, v -> c.maceEffect = v, dev.itemtweaks.visual.Fx.MACES));
 				this.rows.add(colors("Effect color", () -> c.effectColor, v -> c.effectColor = v));
 				this.rows.add(action("Preview effects", "Plays the effects on your skin.", () -> this.minecraft.setScreen(new PreviewScreen(this))));
