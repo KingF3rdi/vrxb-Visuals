@@ -13,8 +13,10 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
@@ -27,18 +29,18 @@ import dev.itemtweaks.config.ClientConfig;
 import dev.itemtweaks.visual.Fx;
 
 /**
- * The wardrobe: cosmetics and effects as icon cards next to your own skin, which you can spin (it keeps turning
- * a little when you let go) and zoom. The model is the real player render with the cosmetics layer, so what you
- * see is what you get in game. Effects play on the model and in the world in front of you.
+ * The wardrobe, in three columns: your profile and the categories on the left, your own skin in the middle (spin it,
+ * zoom it, it keeps turning a little when you let go) with what you are wearing underneath, and the items of the
+ * category as cards on the right. The model is the real player render with the cosmetics layer, so what you see is
+ * what you get in game. Effects play on the model and in the world in front of you.
  */
 public final class PreviewScreen extends Screen {
-	private static final String[] BACKGROUNDS = {"Clear", "Dark", "Light"};
-	private static final int PANEL_W = 196;
-	private static final int PAD = 10;
+	private static final String[] CATEGORIES = {"All", "Head", "Body", "Extras", "Hit", "Kill", "Mace"};
+	private static final int FIRST_EFFECT = 4;
 	private static final int GAP = 6;
 	private static final int SUBTLE = 0xFF8E93A0;
-	private static int tab;
-	private static int background = 1;
+	private static final int CARD = 0xFF181A21;
+	private static int category;
 	private static boolean spin = true;
 
 	private final Screen parent;
@@ -51,11 +53,15 @@ public final class PreviewScreen extends Screen {
 	private float dragAccum;
 	private float zoom = 1.0F;
 	private float zoomTarget = 1.0F;
-	private float tabSlide = tab;
 	private boolean dragging;
 	private long lastFrame = System.nanoTime();
 	private Fx.Kind played;
 	private long playedAt;
+	// the stage, for dragging and zooming
+	private int stageX0;
+	private int stageY0;
+	private int stageX1;
+	private int stageY1;
 
 	public PreviewScreen(Screen parent) {
 		super(Component.literal("Wardrobe"));
@@ -77,23 +83,46 @@ public final class PreviewScreen extends Screen {
 		void draw(GuiGraphics graphics, float cx, float cy, int color);
 	}
 
-	private record Item(String name, Icon icon, BooleanSupplier on, Runnable toggle, IntSupplier color, IntConsumer setColor) {
+	/** slot: 1 head, 2 body, 3 extras (the category it shows up in besides "All"). */
+	private record Item(String name, int slot, Icon icon, BooleanSupplier on, Runnable toggle, IntSupplier color, IntConsumer setColor) {
 	}
 
-	private List<Item> cosmetics() {
+	private record Effect(String name, Icon icon, Fx.Kind kind, String[] styles, IntSupplier get, IntConsumer set) {
+	}
+
+	private static List<Item> cosmetics() {
 		ClientConfig c = ClientConfig.get();
 		return List.of(
-			new Item("Beanie", PreviewScreen::beanieIcon, () -> c.hat, () -> c.hat = !c.hat, () -> c.hatColor, v -> c.hatColor = v),
-			new Item("Scarf", PreviewScreen::scarfIcon, () -> c.scarf, () -> c.scarf = !c.scarf, () -> c.scarfColor, v -> c.scarfColor = v),
-			new Item("Crystal wings", PreviewScreen::crystalWingsIcon, () -> c.wings && c.wingStyle == 0, () -> wings(c, 0),
+			new Item("Beanie", 1, PreviewScreen::beanieIcon, () -> c.hat, () -> c.hat = !c.hat, () -> c.hatColor, v -> c.hatColor = v),
+			new Item("Halo", 1, PreviewScreen::haloIcon, () -> c.halo, () -> c.halo = !c.halo, () -> c.haloColor, v -> c.haloColor = v),
+			new Item("Scarf", 2, PreviewScreen::scarfIcon, () -> c.scarf, () -> c.scarf = !c.scarf, () -> c.scarfColor, v -> c.scarfColor = v),
+			new Item("Crystal wings", 2, PreviewScreen::crystalWingsIcon, () -> c.wings && c.wingStyle == 0, () -> wings(c, 0),
 				() -> c.wingsColor, v -> c.wingsColor = v),
-			new Item("Bat wings", PreviewScreen::batWingsIcon, () -> c.wings && c.wingStyle == 1, () -> wings(c, 1),
+			new Item("Bat wings", 2, PreviewScreen::batWingsIcon, () -> c.wings && c.wingStyle == 1, () -> wings(c, 1),
 				() -> c.wingsColor, v -> c.wingsColor = v),
-			new Item("Halo", PreviewScreen::haloIcon, () -> c.halo, () -> c.halo = !c.halo, () -> c.haloColor, v -> c.haloColor = v),
-			new Item("Crystals", PreviewScreen::crystalsIcon, () -> c.crystals, () -> c.crystals = !c.crystals,
+			new Item("Crystals", 3, PreviewScreen::crystalsIcon, () -> c.crystals, () -> c.crystals = !c.crystals,
 				() -> c.crystalsColor, v -> c.crystalsColor = v),
-			new Item("Trail", PreviewScreen::trailIcon, () -> c.trail, () -> c.trail = !c.trail, null, null)
+			new Item("Trail", 3, PreviewScreen::trailIcon, () -> c.trail, () -> c.trail = !c.trail, null, null)
 		);
+	}
+
+	private static List<Item> shown() {
+		List<Item> items = new ArrayList<>();
+		for (Item item : cosmetics()) {
+			if (category == 0 || item.slot() == category) {
+				items.add(item);
+			}
+		}
+		return items;
+	}
+
+	private static Effect effect() {
+		ClientConfig c = ClientConfig.get();
+		return switch (category) {
+			case 4 -> new Effect("Hit", PreviewScreen::hitIcon, Fx.Kind.HIT, Fx.HITS, () -> c.hitEffect, v -> c.hitEffect = v);
+			case 5 -> new Effect("Kill", PreviewScreen::killIcon, Fx.Kind.KILL, Fx.KILLS, () -> c.killEffect, v -> c.killEffect = v);
+			default -> new Effect("Mace", PreviewScreen::maceIcon, Fx.Kind.MACE, Fx.MACES, () -> c.maceEffect, v -> c.maceEffect = v);
+		};
 	}
 
 	/** Both wing cards share one setting: picking a style turns wings on, picking the worn style again takes them off. */
@@ -106,28 +135,9 @@ public final class PreviewScreen extends Screen {
 		}
 	}
 
-	// ---- layout ----
-
-	private int panelX() {
-		return Math.max(8, this.width / 2 - (PANEL_W + 12 + 300) / 2);
-	}
-
-	private int panelY() {
-		return Math.max(8, this.height / 2 - 150);
-	}
-
-	private int panelH() {
-		return Math.min(300, this.height - 16);
-	}
-
 	@Override
 	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		if (background == 1) {
-			graphics.fillGradient(0, 0, this.width, this.height, 0xE8101218, 0xF0050608);
-		} else if (background == 2) {
-			graphics.fillGradient(0, 0, this.width, this.height, 0xF0E6E9EF, 0xF0C9CED8);
-		}
-		// "Clear" draws nothing, so effects playing in the world stay visible (no blur either)
+		graphics.fillGradient(0, 0, this.width, this.height, 0x99000000, 0xC0000000);
 	}
 
 	@Override
@@ -139,23 +149,37 @@ public final class PreviewScreen extends Screen {
 		this.hits.clear();
 		super.render(graphics, mouseX, mouseY, partialTick);
 
-		ClientConfig c = ClientConfig.get();
-		int accent = 0xFF000000 | c.accent;
-		int px = this.panelX();
-		int py = this.panelY();
-		int ph = this.panelH();
-		Ui.surface(graphics, px, py, PANEL_W, ph, 9.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.85F, HudMenuScreen.menuOpacity()))));
-		Ui.text(graphics, Ui.bold("Wardrobe"), px + PAD + 2, py + 10, Ui.TEXT);
-		Ui.text(graphics, Ui.caption("Only you can see cosmetics"), px + PAD + 2, py + 22, SUBTLE);
-		this.closeButton(graphics, px + PANEL_W - 16, py + 14, mouseX, mouseY);
-		this.tabs(graphics, px + PAD, py + 36, PANEL_W - PAD * 2, accent, mouseX, mouseY);
-		int top = py + 60;
-		if (tab == 0) {
-			this.cosmeticCards(graphics, px + PAD, top, py + ph - PAD, accent, mouseX, mouseY);
+		int accent = 0xFF000000 | ClientConfig.get().accent;
+		int pw = Math.min(this.width - 16, 540);
+		int ph = Math.min(this.height - 16, 300);
+		int px = (this.width - pw) / 2;
+		int py = (this.height - ph) / 2;
+		Ui.surface(graphics, px, py, pw, ph, 10.0F, Ui.withAlpha(0x101116, Math.round(255 * Math.max(0.97F, HudMenuScreen.menuOpacity()))));
+		Ui.text(graphics, Ui.bold("Wardrobe"), px + 14, py + 11, Ui.TEXT);
+		Component note = Ui.caption("Only you can see cosmetics");
+		Ui.text(graphics, note, px + 14 + Ui.width(Ui.bold("Wardrobe")) + 8, py + 13, SUBTLE);
+		this.closeButton(graphics, px + pw - 16, py + 15, mouseX, mouseY);
+
+		int top = py + 30;
+		int bottom = py + ph - 8;
+		int lx = px + 8;
+		int lw = 100;
+		int rw = Math.min(196, pw * 36 / 100);
+		int rx = px + pw - 8 - rw;
+		int cx0 = lx + lw + GAP;
+		int cx1 = rx - GAP;
+		this.left(graphics, lx, top, lw, bottom, accent, mouseX, mouseY);
+		this.stage(graphics, cx0, top, cx1, bottom, accent, mouseX, mouseY, partialTick);
+		if (category < FIRST_EFFECT) {
+			this.cosmeticCards(graphics, rx, top, rw, bottom, accent, mouseX, mouseY);
 		} else {
-			this.effectCards(graphics, px + PAD, top, accent, mouseX, mouseY);
+			this.styleCards(graphics, rx, top, rw, bottom, mouseX, mouseY);
 		}
-		this.stage(graphics, px + PANEL_W + 12, py, Math.min(this.width - 8, px + PANEL_W + 12 + 300), py + ph, accent, mouseX, mouseY, partialTick);
+	}
+
+	private static void column(GuiGraphics graphics, int x, int y, int w, int h) {
+		Ui.round(graphics, x, y, w, h, 8.0F, 0x0CFFFFFF);
+		Ui.outlineRound(graphics, x, y, w, h, 8.0F, 0x12FFFFFF);
 	}
 
 	private void animate(float dt) {
@@ -173,7 +197,6 @@ public final class PreviewScreen extends Screen {
 		float ease = 1.0F - (float) Math.exp(-14.0 * dt);
 		this.zoom = Mth.lerp(ease, this.zoom, this.zoomTarget);
 		this.pitch = Mth.lerp(ease, this.pitch, this.pitchTarget);
-		this.tabSlide = Mth.lerp(ease, this.tabSlide, tab);
 		for (Map.Entry<String, Float> entry : this.hover.entrySet()) {
 			entry.setValue(entry.getValue() * (1.0F - ease));
 		}
@@ -203,155 +226,189 @@ public final class PreviewScreen extends Screen {
 		this.hits.add(new Hit(cx - 6, cy - 6, 12, 12, this::onClose, null));
 	}
 
-	/** A segmented control whose highlight slides between the two tabs. */
-	private void tabs(GuiGraphics graphics, int x, int y, int w, int accent, int mouseX, int mouseY) {
-		String[] names = {"Cosmetics", "Effects"};
-		int half = w / 2;
-		Ui.round(graphics, x, y, w, 16, 8.0F, 0x1FFFFFFF);
-		Ui.round(graphics, x + 2 + Math.round(this.tabSlide * half), y + 2, half - 4 + (w % 2), 12, 6.0F, Ui.withAlpha(accent & 0xFFFFFF, 60));
-		for (int i = 0; i < names.length; i++) {
-			int tx = x + i * half;
-			boolean active = tab == i;
-			float h = this.hovered("tab" + i, over(mouseX, mouseY, tx, y, half, 16));
-			Component label = Ui.medium(names[i]);
-			int color = active ? Ui.TEXT : Ui.mix(SUBTLE, Ui.TEXT, h * 0.6F);
-			Ui.text(graphics, label, tx + (half - Ui.width(label)) / 2, y + 4, color);
+	// ---- left: profile and categories ----
+
+	private void left(GuiGraphics graphics, int x, int y, int w, int bottom, int accent, int mouseX, int mouseY) {
+		column(graphics, x, y, w, bottom - y);
+		if (this.minecraft.player != null) {
+			PlayerFaceRenderer.draw(graphics, this.minecraft.player.getSkin(), x + 7, y + 7, 18);
+			Ui.text(graphics, Ui.fit(Ui::medium, this.minecraft.player.getGameProfile().name(), w - 36), x + 30, y + 8, Ui.TEXT);
+			Ui.text(graphics, Ui.caption(this.worn() + " worn"), x + 30, y + 18, SUBTLE);
+		}
+		int row = Mth.clamp((bottom - y - 52) / (CATEGORIES.length + 1), 12, 18);
+		int ry = y + 34;
+		for (int i = 0; i < CATEGORIES.length; i++) {
+			if (i == 0 || i == FIRST_EFFECT) {
+				Ui.text(graphics, Ui.caption(i == 0 ? "COSMETICS" : "EFFECTS"), x + 10, ry + (i == 0 ? 0 : 4), 0xFF5C6070);
+				ry += i == 0 ? 10 : 14;
+			}
+			boolean active = category == i;
+			float h = this.hovered("cat" + i, over(mouseX, mouseY, x + 4, ry, w - 8, row - 2));
+			if (active) {
+				Ui.round(graphics, x + 4, ry, w - 8, row - 2, (row - 2) / 2.0F, Ui.withAlpha(accent & 0xFFFFFF, 70));
+			} else if (h > 0.02F) {
+				Ui.round(graphics, x + 4, ry, w - 8, row - 2, (row - 2) / 2.0F, Ui.withAlpha(0xFFFFFF, Math.round(20 * h)));
+			}
+			Ui.text(graphics, Ui.medium(CATEGORIES[i]), x + 12, ry + (row - 2 - 8) / 2, active ? Ui.TEXT : Ui.mix(SUBTLE, Ui.TEXT, h));
+			if (i >= FIRST_EFFECT) {
+				// a small dot when that effect is on
+				int value = i == 4 ? ClientConfig.get().hitEffect : i == 5 ? ClientConfig.get().killEffect : ClientConfig.get().maceEffect;
+				if (value > 0) {
+					Ui.dot(graphics, x + w - 13, ry + (row - 2) / 2.0F, 2.0F, i == 6 ? 0xFFFFD45A : 0xFF000000 | ClientConfig.get().effectColor);
+				}
+			}
 			int index = i;
-			this.hits.add(new Hit(tx, y, half, 16, () -> tab = index, null));
+			this.hits.add(new Hit(x + 4, ry, w - 8, row - 2, () -> {
+				category = index;
+				if (index >= FIRST_EFFECT) {
+					this.play(effect().kind());
+				}
+			}, null));
+			ry += row;
 		}
 	}
 
-	private void cosmeticCards(GuiGraphics graphics, int x, int y, int bottom, int accent, int mouseX, int mouseY) {
-		List<Item> items = this.cosmetics();
+	private int worn() {
+		int count = 0;
+		for (Item item : cosmetics()) {
+			count += item.on().getAsBoolean() ? 1 : 0;
+		}
+		return count;
+	}
+
+	// ---- right: item cards ----
+
+	private void cosmeticCards(GuiGraphics graphics, int x, int y, int w, int bottom, int accent, int mouseX, int mouseY) {
+		column(graphics, x, y, w, bottom - y);
+		Ui.text(graphics, Ui.caption("Click to wear, again to take off"), x + 8, y + 8, SUBTLE);
+		List<Item> items = shown();
 		int cols = 2;
 		int rows = (items.size() + cols - 1) / cols;
-		int w = (PANEL_W - PAD * 2 - GAP) / cols;
-		int h = Mth.clamp((bottom - y - GAP * (rows - 1)) / rows, 30, 50);
+		int gy = y + 22;
+		int cw = (w - 16 - GAP) / cols;
+		int ch = Mth.clamp((bottom - 8 - gy - GAP * (rows - 1)) / rows, 40, 66);
 		for (int i = 0; i < items.size(); i++) {
 			Item item = items.get(i);
-			int cx = x + (i % cols) * (w + GAP);
-			int cy = y + (i / cols) * (h + GAP);
+			int cx = x + 8 + (i % cols) * (cw + GAP);
+			int cy = gy + (i / cols) * (ch + GAP);
 			boolean on = item.on().getAsBoolean();
-			float hv = this.hovered("c" + i, over(mouseX, mouseY, cx, cy, w, h));
 			int tint = item.color() != null ? 0xFF000000 | item.color().getAsInt() : accent;
-			Ui.round(graphics, cx, cy, w, h, 7.0F, on ? Ui.mix(0xFF1A1C24, tint, 0.16F + 0.06F * hv) : Ui.mix(0xFF16181F, 0xFF22252E, hv));
-			if (on) {
-				Ui.outlineRound(graphics, cx, cy, w, h, 7.0F, Ui.withAlpha(tint & 0xFFFFFF, 150));
-			}
-			// icon well
-			int well = h - 12;
-			int ix = cx + 6;
-			int iy = cy + 6;
-			Ui.round(graphics, ix, iy, well, well, 6.0F, on ? Ui.withAlpha(tint & 0xFFFFFF, 40) : 0x14FFFFFF);
-			item.icon().draw(graphics, ix + well / 2.0F, iy + well / 2.0F - hv, on ? Ui.mix(tint, 0xFFFFFFFF, 0.25F) : Ui.mix(0xFF5C6070, 0xFFA4A8B4, hv));
-			int tx = ix + well + 6;
-			int room = cx + w - tx - 4;
-			int nameColor = on ? Ui.TEXT : Ui.mix(SUBTLE, Ui.TEXT, hv);
-			String name = item.name();
-			int space = name.indexOf(' ');
-			if (Ui.width(Ui.medium(name)) > room && space > 0) {
-				// two short lines read better than one cut-off name
-				Ui.text(graphics, Ui.fit(Ui::medium, name.substring(0, space), room), tx, cy + 5, nameColor);
-				Ui.text(graphics, Ui.fit(Ui::medium, name.substring(space + 1), room), tx, cy + 15, nameColor);
-			} else {
-				Ui.text(graphics, Ui.fit(Ui::medium, name, room), tx, cy + 7, nameColor);
-			}
-			Ui.toggle(graphics, tx, cy + h - 13, on, tint, 1.0F);
-			this.hits.add(new Hit(cx, cy, w, h, item.toggle(), null));
+			String status = on ? "Wearing" : "Wear";
+			this.card(graphics, "c" + item.name(), cx, cy, cw, ch, on, tint, item.icon(), item.name(), status, mouseX, mouseY);
+			this.hits.add(new Hit(cx, cy, cw, ch, item.toggle(), null));
 			if (item.color() != null) {
-				float dx = cx + w - 10.0F;
-				float dy = cy + h - 9.5F;
-				boolean overDot = over(mouseX, mouseY, Math.round(dx) - 5, Math.round(dy) - 5, 10, 10);
+				// the color, click to step through the swatches (right click goes back)
+				float dx = cx + cw - 9.0F;
+				float dy = cy + 9.0F;
+				boolean overDot = over(mouseX, mouseY, Math.round(dx) - 6, Math.round(dy) - 6, 12, 12);
 				Ui.dot(graphics, dx, dy, overDot ? 4.5F : 4.0F, 0xFF0B0D12);
-				Ui.dot(graphics, dx, dy, overDot ? 3.5F : 3.0F, 0xFF000000 | item.color().getAsInt());
+				Ui.dot(graphics, dx, dy, overDot ? 3.5F : 3.0F, tint);
 				IntSupplier get = item.color();
 				IntConsumer set = item.setColor();
 				// added after the card, so the dot wins the click
-				this.hits.add(new Hit(Math.round(dx) - 5, Math.round(dy) - 5, 10, 10, () -> set.accept(step(get.getAsInt(), 1)), () -> set.accept(step(get.getAsInt(), -1))));
+				this.hits.add(new Hit(Math.round(dx) - 6, Math.round(dy) - 6, 12, 12, () -> set.accept(step(get.getAsInt(), 1)),
+						() -> set.accept(step(get.getAsInt(), -1))));
 			}
 		}
 	}
 
-	private record Effect(String name, Icon icon, Fx.Kind kind, String[] styles, IntSupplier get, IntConsumer set) {
-	}
-
-	private void effectCards(GuiGraphics graphics, int x, int y, int accent, int mouseX, int mouseY) {
+	private void styleCards(GuiGraphics graphics, int x, int y, int w, int bottom, int mouseX, int mouseY) {
+		column(graphics, x, y, w, bottom - y);
+		Ui.text(graphics, Ui.caption("Pick a style, it plays on you"), x + 8, y + 8, SUBTLE);
 		ClientConfig c = ClientConfig.get();
-		List<Effect> effects = List.of(
-			new Effect("Hit", PreviewScreen::hitIcon, Fx.Kind.HIT, Fx.HITS, () -> c.hitEffect, v -> c.hitEffect = v),
-			new Effect("Kill", PreviewScreen::killIcon, Fx.Kind.KILL, Fx.KILLS, () -> c.killEffect, v -> c.killEffect = v),
-			new Effect("Mace", PreviewScreen::maceIcon, Fx.Kind.MACE, Fx.MACES, () -> c.maceEffect, v -> c.maceEffect = v)
-		);
-		int w = PANEL_W - PAD * 2;
-		int h = 42;
-		for (Effect effect : effects) {
-			int style = Math.floorMod(effect.get().getAsInt(), effect.styles().length);
-			boolean on = style > 0;
-			int tint = effect.kind() == Fx.Kind.MACE ? 0xFFFFD45A : 0xFF000000 | c.effectColor;
-			float hv = this.hovered("e" + effect.name(), over(mouseX, mouseY, x, y, w, h));
-			Ui.round(graphics, x, y, w, h, 7.0F, on ? Ui.mix(0xFF1A1C24, tint, 0.12F + 0.06F * hv) : Ui.mix(0xFF16181F, 0xFF22252E, hv));
-			int well = h - 12;
-			Ui.round(graphics, x + 6, y + 6, well, well, 6.0F, on ? Ui.withAlpha(tint & 0xFFFFFF, 40) : 0x14FFFFFF);
-			effect.icon().draw(graphics, x + 6 + well / 2.0F, y + 6 + well / 2.0F, on ? Ui.mix(tint, 0xFFFFFFFF, 0.25F) : 0xFF5C6070);
-			int tx = x + 12 + well;
-			Ui.text(graphics, Ui.medium(effect.name()), tx, y + 9, Ui.TEXT);
-			Ui.text(graphics, Ui.caption(effect.styles()[style]), tx, y + 23, on ? Ui.mix(tint, 0xFFFFFFFF, 0.35F) : SUBTLE);
-			this.hits.add(new Hit(x, y, w, h, () -> this.play(effect.kind()), null));
-			// style arrows and play
-			int ax = x + w - 58;
-			int mid = y + h / 2;
-			IntConsumer set = effect.set();
-			IntSupplier get = effect.get();
-			String[] styles = effect.styles();
-			this.arrow(graphics, ax, mid, true, mouseX, mouseY, () -> {
-				set.accept(Math.floorMod(get.getAsInt() - 1, styles.length));
+		Effect effect = effect();
+		String[] styles = effect.styles();
+		int selected = Math.floorMod(effect.get().getAsInt(), styles.length);
+		int tint = effect.kind() == Fx.Kind.MACE ? 0xFFFFD45A : 0xFF000000 | c.effectColor;
+		int cols = 2;
+		int rows = (styles.length + cols - 1) / cols;
+		int gy = y + 22;
+		int swatchY = bottom - 26;
+		int cw = (w - 16 - GAP) / cols;
+		int ch = Mth.clamp((swatchY - 6 - gy - GAP * (rows - 1)) / rows, 30, 66);
+		for (int i = 0; i < styles.length; i++) {
+			int cx = x + 8 + (i % cols) * (cw + GAP);
+			int cy = gy + (i / cols) * (ch + GAP);
+			boolean on = i == selected;
+			Icon icon = i == 0 ? null : effect.icon();
+			this.card(graphics, "s" + effect.name() + i, cx, cy, cw, ch, on, tint, icon, styles[i], on ? "Selected" : null, mouseX, mouseY);
+			int value = i;
+			this.hits.add(new Hit(cx, cy, cw, ch, () -> {
+				effect.set().accept(value);
 				this.play(effect.kind());
-			});
-			this.arrow(graphics, ax + 16, mid, false, mouseX, mouseY, () -> {
-				set.accept(Math.floorMod(get.getAsInt() + 1, styles.length));
-				this.play(effect.kind());
-			});
-			float pv = this.hovered("p" + effect.name(), over(mouseX, mouseY, x + w - 26, mid - 10, 20, 20));
-			Ui.dot(graphics, x + w - 16, mid, 8.5F, Ui.mix(Ui.withAlpha(tint & 0xFFFFFF, 70), tint, pv * 0.6F));
-			Ui.triangle(graphics, x + w - 18.5F, mid - 4.0F, 8.0F, false, pv > 0.3F ? 0xFF0B0D12 : 0xFFFFFFFF);
-			this.hits.add(new Hit(x + w - 26, mid - 10, 20, 20, () -> this.play(effect.kind()), null));
-			y += h + GAP;
-		}
-		// effect color
-		y += 4;
-		Ui.text(graphics, Ui.medium("Effect color"), x + 2, y, Ui.TEXT);
-		y += 14;
-		int[] swatches = ClientScreen.SWATCHES;
-		float step = (w - 8) / (float) swatches.length;
-		for (int i = 0; i < swatches.length; i++) {
-			float sx = x + 4 + step * (i + 0.5F);
-			boolean selected = swatches[i] == (c.effectColor & 0xFFFFFF);
-			boolean overDot = over(mouseX, mouseY, Math.round(sx - 7), y, 14, 14);
-			if (selected) {
-				Ui.dot(graphics, sx, y + 7, 7.0F, 0xFFFFFFFF);
-			}
-			Ui.dot(graphics, sx, y + 7, selected ? 5.5F : overDot ? 6.0F : 5.0F, 0xFF000000 | swatches[i]);
-			int value = swatches[i];
-			this.hits.add(new Hit(Math.round(sx - 7), y, 14, 14, () -> {
-				c.effectColor = value;
-				this.play(Fx.Kind.HIT);
 			}, null));
 		}
-		Ui.text(graphics, Ui.caption("Click a card to play it. Effects also play in front of you."), x + 2, y + 22, SUBTLE);
+		// effect color
+		Ui.text(graphics, Ui.caption("Color"), x + 8, swatchY + 4, SUBTLE);
+		int[] swatches = ClientScreen.SWATCHES;
+		float sx0 = x + 38;
+		float step = (x + w - 8 - sx0) / swatches.length;
+		for (int i = 0; i < swatches.length; i++) {
+			float sx = sx0 + step * (i + 0.5F);
+			boolean chosen = swatches[i] == (c.effectColor & 0xFFFFFF);
+			boolean overDot = over(mouseX, mouseY, Math.round(sx - 6), swatchY, 12, 16);
+			if (chosen) {
+				Ui.dot(graphics, sx, swatchY + 8, 6.5F, 0xFFFFFFFF);
+			}
+			Ui.dot(graphics, sx, swatchY + 8, chosen ? 5.0F : overDot ? 5.5F : 4.5F, 0xFF000000 | swatches[i]);
+			int value = swatches[i];
+			this.hits.add(new Hit(Math.round(sx - 6), swatchY, 12, 16, () -> {
+				c.effectColor = value;
+				this.play(effect.kind());
+			}, null));
+		}
+	}
+
+	/** One card: the icon big in the middle, the name under it, and a status line. */
+	private void card(GuiGraphics graphics, String id, int x, int y, int w, int h, boolean on, int tint, Icon icon, String name, String status,
+			int mouseX, int mouseY) {
+		float hv = this.hovered(id, over(mouseX, mouseY, x, y, w, h));
+		int fill = on ? Ui.mix(CARD, tint, 0.16F + 0.06F * hv) : Ui.mix(CARD, 0xFF252832, hv);
+		Ui.round(graphics, x, y, w, h, 8.0F, fill);
+		Ui.outlineRound(graphics, x, y, w, h, 8.0F, on ? Ui.withAlpha(tint & 0xFFFFFF, 170) : Ui.withAlpha(0xFFFFFF, 14 + Math.round(20 * hv)));
+		boolean twoLines = status != null;
+		int textH = twoLines ? 22 : 12;
+		if (icon != null) {
+			float scale = Mth.clamp((h - textH - 6) / 22.0F, 0.8F, 1.6F);
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(x + w / 2.0F, y + (h - textH) / 2.0F + 2.0F - hv);
+			graphics.pose().scale(scale, scale);
+			icon.draw(graphics, 0.0F, 0.0F, on ? Ui.mix(tint, 0xFFFFFFFF, 0.2F) : Ui.mix(0xFF6A6E7C, 0xFFB4B8C4, hv));
+			graphics.pose().popMatrix();
+		}
+		Component label = Ui.fit(Ui::medium, name, w - 8);
+		int ny = icon == null ? y + (h - 8) / 2 - (twoLines ? 5 : 0) : y + h - textH - 1;
+		Ui.text(graphics, label, x + (w - Ui.width(label)) / 2, ny, on ? Ui.TEXT : Ui.mix(0xFFC4C8D2, Ui.TEXT, hv));
+		if (twoLines) {
+			Component line = Ui.caption(status);
+			Ui.text(graphics, line, x + (w - Ui.width(line)) / 2, ny + 11, on ? Ui.mix(tint, 0xFFFFFFFF, 0.35F) : SUBTLE);
+		}
 	}
 
 	private void arrow(GuiGraphics graphics, int x, int cy, boolean left, int mouseX, int mouseY, Runnable action) {
-		float h = this.hovered("a" + x + left, over(mouseX, mouseY, x, cy - 7, 14, 14));
-		Ui.round(graphics, x, cy - 7, 14, 14, 7.0F, Ui.withAlpha(0xFFFFFF, Math.round(18 + 30 * h)));
-		float back = left ? x + 8.2F : x + 5.8F;
-		float tip = left ? x + 5.8F : x + 8.2F;
-		Ui.stroke(graphics, back, cy - 2.5F, tip, cy, 0.7F, 0xFFD6D9E0);
-		Ui.stroke(graphics, tip, cy, back, cy + 2.5F, 0.7F, 0xFFD6D9E0);
-		this.hits.add(new Hit(x, cy - 7, 14, 14, action, null));
+		float h = this.hovered("a" + x + left, over(mouseX, mouseY, x, cy - 9, 18, 18));
+		Ui.dot(graphics, x + 9, cy, 9.0F, Ui.withAlpha(0xFFFFFF, Math.round(14 + 26 * h)));
+		float back = left ? x + 10.5F : x + 7.5F;
+		float tip = left ? x + 7.5F : x + 10.5F;
+		Ui.stroke(graphics, back, cy - 3.0F, tip, cy, 0.8F, 0xFFD6D9E0);
+		Ui.stroke(graphics, tip, cy, back, cy + 3.0F, 0.8F, 0xFFD6D9E0);
+		this.hits.add(new Hit(x, cy - 9, 18, 18, action, null));
+	}
+
+	/** A small rounded button; returns its width. */
+	private int pill(GuiGraphics graphics, String id, int x, int y, String text, boolean active, int accent, int mouseX, int mouseY, Runnable action) {
+		Component label = Ui.medium(text);
+		int w = Ui.width(label) + 14;
+		float h = this.hovered(id, over(mouseX, mouseY, x, y, w, 14));
+		Ui.round(graphics, x, y, w, 14, 7.0F, active ? Ui.withAlpha(accent & 0xFFFFFF, 80 + Math.round(40 * h))
+				: Ui.withAlpha(0xFFFFFF, 16 + Math.round(24 * h)));
+		Ui.text(graphics, label, x + 7, y + 3, Ui.mix(0xFFC4C8D2, Ui.TEXT, active ? 1.0F : h));
+		this.hits.add(new Hit(x, y, w, 14, action, null));
+		return w;
 	}
 
 	public static void showTab(int value) {
-		tab = value;
+		category = value == 0 ? 0 : FIRST_EFFECT;
 	}
 
 	public void play(Fx.Kind kind) {
@@ -370,65 +427,100 @@ public final class PreviewScreen extends Screen {
 		return swatches[0];
 	}
 
-	// ---- the stage: model, floor, effects, view controls ----
-
-	private int stageX0;
-	private int stageX1;
+	// ---- middle: the stage, with the model, the effect, and what you are wearing ----
 
 	private void stage(GuiGraphics graphics, int x0, int y0, int x1, int y1, int accent, int mouseX, int mouseY, float partialTick) {
+		column(graphics, x0, y0, x1 - x0, y1 - y0);
+		Ui.text(graphics, Ui.medium(CATEGORIES[category]), x0 + 10, y0 + 8, Ui.TEXT);
+		// view controls, top right
+		int bx = x1 - 8;
+		Component reset = Ui.medium("Reset");
+		bx -= Ui.width(reset) + 14;
+		this.pill(graphics, "reset", bx, y0 + 6, "Reset", false, accent, mouseX, mouseY, () -> {
+			this.yawVelocity = 0.0F;
+			this.yaw = 25.0F;
+			this.pitchTarget = -8.0F;
+			this.zoomTarget = 1.0F;
+		});
+		bx -= Ui.width(Ui.medium("Spin")) + 14 + 4;
+		this.pill(graphics, "spin", bx, y0 + 6, "Spin", spin, accent, mouseX, mouseY, () -> spin = !spin);
+
+		int barY = y1 - 36;
+		int my0 = y0 + 24;
+		int my1 = barY - 12;
 		this.stageX0 = x0;
+		this.stageY0 = my0;
 		this.stageX1 = x1;
+		this.stageY1 = barY;
 		LivingEntity player = this.minecraft.player;
 		int cx = (x0 + x1) / 2;
-		int cy = (y0 + y1 - 24) / 2;
-		float size = Math.min(x1 - x0, y1 - y0 - 24) * 0.27F * this.zoom;
+		int cy = (my0 + my1) / 2;
+		float size = Math.min(x1 - x0, my1 - my0) * 0.35F * this.zoom;
 		float feet = cy + 0.96F * size;
 		float tilt = 0.18F + Math.abs(Mth.sin(this.pitch * Mth.DEG_TO_RAD)) * 0.8F;
 		// a soft round floor shadow
 		for (int i = 0; i < 4; i++) {
 			float r = size * (0.75F - i * 0.14F);
-			Ui.ellipse(graphics, cx, feet, r, r * tilt, 0.0F, 0, background == 2 ? 0x14000000 : 0x1A000000);
+			Ui.ellipse(graphics, cx, feet, r, r * tilt, 0.0F, 0, 0x1A000000);
 		}
 		float age = this.played == null ? 1.0F : (System.currentTimeMillis() - this.playedAt) / (this.played == Fx.Kind.KILL ? 1100.0F : 750.0F);
 		int color = 0xFFFFFF & (this.played == Fx.Kind.MACE ? 0xFFD45A : ClientConfig.get().effectColor);
+		graphics.enableScissor(x0 + 1, my0, x1 - 1, barY - 2);
 		if (age < 1.0F) {
 			this.effect(graphics, cx, feet, size, tilt, age, color, 1); // far half, behind the model
 		}
 		if (player != null) {
-			renderModel(graphics, player, x0, y0, x1, y1 - 24, Math.round(size), this.yaw, this.pitch, partialTick,
+			renderModel(graphics, player, x0, my0, x1, my1, Math.round(size), this.yaw, this.pitch, partialTick,
 					this.played == Fx.Kind.HIT && age < 0.3F);
 		}
 		if (age < 1.0F) {
 			this.effect(graphics, cx, feet, size, tilt, age, color, 2); // near half, in front
 		}
+		graphics.disableScissor();
+		this.arrow(graphics, x0 + 8, cy, true, mouseX, mouseY, () -> this.yawVelocity -= 200.0F);
+		this.arrow(graphics, x1 - 26, cy, false, mouseX, mouseY, () -> this.yawVelocity += 200.0F);
 		Component hint = Ui.caption("Drag to spin, scroll to zoom");
-		Ui.text(graphics, hint, cx - Ui.width(hint) / 2, y0 + 4, background == 2 ? 0xFF5C6070 : SUBTLE);
+		Ui.text(graphics, hint, cx - Ui.width(hint) / 2, barY - 11, 0xFF5C6070);
 
-		// view controls
-		String[] labels = {spin ? "Spin on" : "Spin off", "Reset", BACKGROUNDS[background]};
-		Runnable[] actions = {() -> spin = !spin, () -> {
-			this.yawVelocity = 0.0F;
-			this.yaw = 25.0F;
-			this.pitchTarget = -8.0F;
-			this.zoomTarget = 1.0F;
-		}, () -> background = (background + 1) % BACKGROUNDS.length};
-		int total = 0;
-		int[] widths = new int[labels.length];
-		for (int i = 0; i < labels.length; i++) {
-			widths[i] = Ui.width(Ui.medium(labels[i])) + 16;
-			total += widths[i] + (i > 0 ? 4 : 0);
+		// what you are wearing (or the effect style), and one action
+		int bw = x1 - x0 - 16;
+		int bx0 = x0 + 8;
+		Ui.round(graphics, bx0, barY, bw, 28, 7.0F, 0x40000000);
+		Ui.outlineRound(graphics, bx0, barY, bw, 28, 7.0F, 0x12FFFFFF);
+		String label;
+		String value;
+		String button = null;
+		Runnable action = null;
+		if (category < FIRST_EFFECT) {
+			List<String> names = new ArrayList<>();
+			List<Item> worn = new ArrayList<>();
+			for (Item item : shown()) {
+				if (item.on().getAsBoolean()) {
+					names.add(item.name());
+					worn.add(item);
+				}
+			}
+			label = category == 0 ? "Wearing" : "Wearing on " + CATEGORIES[category].toLowerCase(java.util.Locale.ROOT);
+			value = names.isEmpty() ? "Nothing" : String.join(", ", names);
+			if (!worn.isEmpty()) {
+				button = "Take off";
+				action = () -> worn.forEach(item -> item.toggle().run());
+			}
+		} else {
+			Effect effect = effect();
+			label = effect.name() + " effect";
+			value = effect.styles()[Math.floorMod(effect.get().getAsInt(), effect.styles().length)];
+			button = "Play";
+			action = () -> this.play(effect.kind());
 		}
-		int bx = cx - total / 2;
-		int by = y1 - 18;
-		for (int i = 0; i < labels.length; i++) {
-			float h = this.hovered("v" + i, over(mouseX, mouseY, bx, by, widths[i], 16));
-			boolean active = i == 0 && spin;
-			Ui.round(graphics, bx, by, widths[i], 16, 8.0F, active ? Ui.withAlpha(accent & 0xFFFFFF, 70 + Math.round(40 * h))
-					: Ui.withAlpha(0x16181F, 200 + Math.round(40 * h)));
-			Ui.text(graphics, Ui.medium(labels[i]), bx + 8, by + 4, Ui.mix(0xFFC4C8D2, Ui.TEXT, h));
-			this.hits.add(new Hit(bx, by, widths[i], 16, actions[i], null));
-			bx += widths[i] + 4;
+		int room = bw - 16;
+		if (button != null) {
+			int w = Ui.width(Ui.medium(button)) + 14;
+			room -= w + 6;
+			this.pill(graphics, "bar", bx0 + bw - 7 - w, barY + 7, button, category >= FIRST_EFFECT, accent, mouseX, mouseY, action);
 		}
+		Ui.text(graphics, Ui.caption(label), bx0 + 8, barY + 5, SUBTLE);
+		Ui.text(graphics, Ui.fit(Ui::medium, value, room), bx0 + 8, barY + 15, Ui.TEXT);
 	}
 
 	/** The selected effect drawn around the model; half picks the far (1) or near (2) side of rings on the floor. */
@@ -503,6 +595,7 @@ public final class PreviewScreen extends Screen {
 		graphics.submitEntityRenderState(state, size, offset, pose, camera, x0, y0, x1, y1);
 	}
 
+
 	// ---- input ----
 
 	@Override
@@ -523,7 +616,8 @@ public final class PreviewScreen extends Screen {
 				}
 			}
 		}
-		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && event.x() >= this.stageX0 && event.x() < this.stageX1) {
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && event.x() >= this.stageX0 && event.x() < this.stageX1
+				&& event.y() >= this.stageY0 && event.y() < this.stageY1) {
 			this.dragging = true;
 			this.yawVelocity = 0.0F;
 			return true;
@@ -560,6 +654,7 @@ public final class PreviewScreen extends Screen {
 		ClientConfig.save();
 		this.minecraft.setScreen(this.parent);
 	}
+
 
 	// ---- icons, drawn around (cx, cy) in a box about 22 units wide ----
 
