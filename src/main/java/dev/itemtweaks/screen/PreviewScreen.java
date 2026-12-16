@@ -100,6 +100,7 @@ public final class PreviewScreen extends Screen {
 			new Item("Beanie", 1, PreviewScreen::beanieIcon, () -> c.hat, () -> c.hat = !c.hat, () -> c.hatColor, v -> c.hatColor = v),
 			new Item("Halo", 1, PreviewScreen::haloIcon, () -> c.halo, () -> c.halo = !c.halo, () -> c.haloColor, v -> c.haloColor = v),
 			new Item("Scarf", 2, PreviewScreen::scarfIcon, () -> c.scarf, () -> c.scarf = !c.scarf, () -> c.scarfColor, v -> c.scarfColor = v),
+			new Item("Cape", 2, PreviewScreen::capeIcon, () -> c.cape, () -> c.cape = !c.cape, () -> c.capeColor, v -> c.capeColor = v),
 			new Item("Crystal wings", 2, PreviewScreen::crystalWingsIcon, () -> c.wings && c.wingStyle == 0, () -> wings(c, 0),
 				() -> c.wingsColor, v -> c.wingsColor = v),
 			new Item("Bat wings", 2, PreviewScreen::batWingsIcon, () -> c.wings && c.wingStyle == 1, () -> wings(c, 1),
@@ -662,6 +663,17 @@ public final class PreviewScreen extends Screen {
 		Ui.round(g, Math.round(cx), Math.round(cy - 1), 3, 7, 1.0F, Ui.mix(color, 0xFF000000, 0.25F));
 	}
 
+	private static void capeIcon(GuiGraphics g, float cx, float cy, int color) {
+		int x = Math.round(cx - 5);
+		int y = Math.round(cy - 7);
+		Ui.round(g, x - 1, y, 12, 2, 1.0F, Ui.mix(color, 0xFF000000, 0.3F));
+		Ui.round(g, x, y + 1, 10, 13, 1.0F, color);
+		// checkered gold hem
+		for (int i = 0; i < 5; i++) {
+			Ui.round(g, x + i * 2, y + 12, 2, 2, 0.0F, (i & 1) == 0 ? 0xFFF2C14E : 0xFF1C1A18);
+		}
+	}
+
 	private static void crystalWingsIcon(GuiGraphics g, float cx, float cy, int color) {
 		for (int side = -1; side <= 1; side += 2) {
 			for (int i = 0; i < 3; i++) {
@@ -753,6 +765,16 @@ public final class PreviewScreen extends Screen {
 					Ui.ellipse(g, cx - 2.0F, cy + 1.0F, 9.0F, 7.0F, 1.6F, 1, c);
 					Ui.ellipse(g, cx + 2.0F, cy - 1.0F, 8.0F, 6.0F, 1.2F, 2, Ui.mix(c, 0xFF6BE4FF, 0.7F));
 				};
+				case 7 -> (g, cx, cy, c) -> { // ember: red bloom, white ring, orange embers
+					Ui.dot(g, cx, cy, 6.5F, 0x59FF3355);
+					Ui.dot(g, cx, cy, 3.0F, 0xFFFFD6DE);
+					Ui.ellipse(g, cx, cy, 7.5F, 7.5F, 0.8F, 0, 0xCCFFFFFF);
+					float[][] embers = {{-9.0F, -5.0F, 1.6F}, {8.0F, -7.0F, 1.2F}, {10.0F, 4.0F, 1.8F}, {-7.0F, 7.0F, 1.3F}, {2.0F, -10.0F, 1.1F}};
+					for (float[] e : embers) {
+						Ui.dot(g, cx + e[0], cy + e[1], e[2] + 1.2F, 0x40FF7A2E);
+						Ui.dot(g, cx + e[0], cy + e[1], e[2], 0xFFFF9A4A);
+					}
+				};
 				default -> (g, cx, cy, c) -> { // ring
 					Ui.ellipse(g, cx, cy, 8.0F, 8.0F, 1.6F, 0, c);
 					Ui.dot(g, cx, cy, 2.5F, Ui.fade(c, 0.5F));
@@ -767,6 +789,12 @@ public final class PreviewScreen extends Screen {
 					Ui.diamond(g, cx - 5.0F, cy - 2.0F, 5.0F, 8.0F, c);
 					Ui.diamond(g, cx + 4.0F, cy - 5.0F, 4.0F, 6.0F, Ui.mix(c, 0xFF6BE4FF, 0.7F));
 					Ui.diamond(g, cx + 3.0F, cy + 5.0F, 5.0F, 7.0F, Ui.fade(c, 0.7F));
+				};
+				case 4 -> (g, cx, cy, c) -> { // red mist: a red column in a cloud
+					Ui.dot(g, cx - 4.0F, cy + 1.0F, 7.0F, 0x40E0343F);
+					Ui.dot(g, cx + 5.0F, cy - 2.0F, 6.0F, 0x40E0343F);
+					Ui.round(g, Math.round(cx - 3), Math.round(cy - 11), 6, 20, 2.0F, 0x99FF4A5A);
+					Ui.round(g, Math.round(cx - 1), Math.round(cy - 11), 2, 20, 1.0F, 0xFFFFD6DE);
 				};
 				default -> PreviewScreen::killIcon; // liquid glass bubble
 			};

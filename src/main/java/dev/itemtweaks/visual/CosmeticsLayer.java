@@ -65,6 +65,14 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 			poseStack.popPose();
 		}
 
+		if (config.cape && !state.isFallFlying && state.chestEquipment.getItem() != net.minecraft.world.item.Items.ELYTRA) {
+			poseStack.pushPose();
+			model.root().translateAndRotate(poseStack);
+			model.body.translateAndRotate(poseStack);
+			submitCape(poseStack, collector, config.capeColor, !state.chestEquipment.isEmpty(), state);
+			poseStack.popPose();
+		}
+
 		if (config.wings && !state.isFallFlying && state.chestEquipment.getItem() != net.minecraft.world.item.Items.ELYTRA) {
 			poseStack.pushPose();
 			model.root().translateAndRotate(poseStack);
@@ -247,6 +255,58 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		root.z += 0.35F; // back to the middle of the cloth
 		Vector3f tip = new Vector3f(root).add(swing * 0.5F + across * 0.15F, 1.5F - lift * 0.3F, -lift * 0.8F);
 		mesh.limb(root, tip, 0.2F, 0.13F, 5);
+	}
+
+	// ---- cape ----
+
+	private static final int CAPE_CELLS = 16;
+
+	/**
+	 * A velvet cape the size of the vanilla one with a checkered gold trim down both sides and along the hem. It
+	 * leans and flaps with the same motion as the vanilla cape; the hem trails further than the top and ripples.
+	 */
+	private static void submitCape(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean armor, AvatarRenderState state) {
+		float lean = (6.0F + state.capeLean / 2.0F + state.capeFlap) * Mth.DEG_TO_RAD;
+		float side = state.capeLean2 / 2.0F * Mth.DEG_TO_RAD;
+		float age = state.ageInTicks;
+		float back = armor ? 3.0F : 2.15F;
+		Mesh.Material velvet = new Mesh.Material(rgb, 1.0F, 0.0F, 0.12F, 9.0F, 0.5F, 0.0F, 0.0F, 0.25F);
+		Mesh.Material gold = Mesh.Material.gold(0xF2C14E);
+		Mesh.Material dark = new Mesh.Material(0x1C1A18, 1.0F, 0.0F, 0.1F, 10.0F, 0.3F, 0.0F, 0.0F);
+		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, false, velvet);
+			mesh.transform(px());
+			mesh.surface(10, 24, (u, v, out) -> cape(u, v, lean, side, age, back, 0.0F, out));
+			float du = 1.0F / 10.0F;
+			float dv = 1.0F / CAPE_CELLS;
+			for (int i = 0; i < CAPE_CELLS; i++) {
+				capeCell(mesh, 0.0F, i * dv, du, dv, (i & 1) == 0 ? gold : dark, lean, side, age, back);
+				capeCell(mesh, 1.0F - du, i * dv, du, dv, (i & 1) == 0 ? dark : gold, lean, side, age, back);
+			}
+			for (int i = 1; i < 9; i++) {
+				capeCell(mesh, i * du, 1.0F - dv, du, dv, (i & 1) == 0 ? dark : gold, lean, side, age, back);
+			}
+		});
+	}
+
+	/** One trim square, a hair behind the cloth so it never flickers into it. */
+	private static void capeCell(Mesh mesh, float u0, float v0, float du, float dv, Mesh.Material material, float lean, float side, float age, float back) {
+		mesh.material(material);
+		mesh.surface(1, 2, (a, b, out) -> cape(u0 + a * du, v0 + b * dv, lean, side, age, back, 0.06F, out));
+	}
+
+	/** u across the cape (0 its right edge), v from the shoulders (0) to the hem (1); lift moves the point further back. */
+	private static float cape(float u, float v, float lean, float side, float age, float back, float lift, Vector3f out) {
+		float length = 16.0F;
+		float bend = lean * (1.0F + 0.45F * v);
+		float ripple = 0.35F * v * Mth.sin(u * Mth.TWO_PI * 1.5F + age * 0.12F + v * 2.0F);
+		float x = -5.0F + 10.0F * u + Mth.sin(side) * length * v * 0.6F;
+		float y = length * v * Mth.cos(bend);
+		float z = back + length * v * Mth.sin(bend) + ripple + lift * Mth.cos(bend);
+		out.set(x, y - lift * Mth.sin(bend), z);
+		// soft vertical folds, a little shade right under the shoulders
+		float fold = 0.88F + 0.12F * Mth.cos(u * Mth.TWO_PI * 3.0F);
+		return fold * (0.82F + 0.18F * Mth.clamp(v * 4.0F, 0.0F, 1.0F));
 	}
 
 	// ---- halo, crystal wings, orbit ----

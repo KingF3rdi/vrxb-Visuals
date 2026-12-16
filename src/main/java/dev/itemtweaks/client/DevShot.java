@@ -58,6 +58,7 @@ public final class DevShot {
 			c.halo = true;
 			c.crystals = true;
 			c.scarf = true;
+			c.cape = true;
 			mc.options.framerateLimit().set(260); // unlimited, so the HUD/menu FPS comparison is not capped
 			mc.options.enableVsync().set(false);
 			// the test sends no input: no AFK frame cap, and no pause menu when the window loses focus
@@ -99,7 +100,10 @@ public final class DevShot {
 			dev.itemtweaks.visual.KillFx.testBurst(mc.player.position().add(-2.0, 0.0, 4.0));
 		}, 4));
 		STEPS.add(new Step("vrxb_cosmetics", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT), 40));
-		STEPS.add(new Step("vrxb_cosmetics_back", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK), 40));
+		STEPS.add(new Step("vrxb_cosmetics_back", () -> {
+			ClientConfig.get().wings = false; // the cape alone, wings would cover it
+			Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+		}, 40));
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -193,9 +197,9 @@ public final class DevShot {
 				Minecraft.getInstance().player.setXRot(0.0F);
 			}, 300));
 		}
-		// every effect style in the wardrobe, to check they all look different: vrxb_fx_h1..h6, k1..k3, m1..m3
+		// every effect style in the wardrobe, to check they all look different: vrxb_fx_h1..h7, k1..k4, m1..m3
 		String[] kinds = {"h", "k", "m"};
-		int[] counts = {6, 3, 3};
+		int[] counts = {7, 4, 3};
 		for (int k = 0; k < 3; k++) {
 			for (int s = 1; s <= counts[k]; s++) {
 				int kind = k;

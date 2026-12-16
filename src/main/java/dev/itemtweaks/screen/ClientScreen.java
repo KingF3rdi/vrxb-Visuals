@@ -180,6 +180,8 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(colors("Beanie color", () -> c.hatColor, v -> c.hatColor = v));
 				this.rows.add(toggle("Scarf", "A chunky knit scarf with fringed ends.", () -> c.scarf, v -> c.scarf = v));
 				this.rows.add(colors("Scarf color", () -> c.scarfColor, v -> c.scarfColor = v));
+				this.rows.add(toggle("Cape", "A cloth cape with a checkered gold trim that swings as you move.", () -> c.cape, v -> c.cape = v));
+				this.rows.add(colors("Cape color", () -> c.capeColor, v -> c.capeColor = v));
 				this.rows.add(toggle("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v));
 				this.rows.add(cycle("Wing style", "Crystal or bat.", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"));
 				this.rows.add(colors("Wing color", () -> c.wingsColor, v -> c.wingsColor = v));

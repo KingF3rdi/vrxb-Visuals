@@ -206,6 +206,8 @@ public final class HudMenuScreen extends ZoomScreen {
 				colors(() -> c.hatColor, v -> c.hatColor = v)),
 			module("Scarf", "A chunky knit scarf with fringed ends that swing as you walk.", () -> c.scarf, v -> c.scarf = v,
 				colors(() -> c.scarfColor, v -> c.scarfColor = v)),
+			module("Cape", "A cloth cape with a checkered gold trim that swings as you move.", () -> c.cape, v -> c.cape = v,
+				colors(() -> c.capeColor, v -> c.capeColor = v)),
 			module("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v,
 				cycle("Style", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"),
 				colors(() -> c.wingsColor, v -> c.wingsColor = v)),

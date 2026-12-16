@@ -191,6 +191,9 @@ public final class ClientConfig {
 	public boolean trail = false;
 	public boolean scarf = false;
 	public int scarfColor = 0x3D6BFF;
+	/** A cloth cape with a checkered gold trim; it hangs from your shoulders and swings like the vanilla cape. */
+	public boolean cape = false;
+	public int capeColor = 0xC8102E;
 	public boolean crystalGlow = true;
 	public int crystalColor = 0xE85CFF;
 	public float crystalGlowSize = 1.0F;

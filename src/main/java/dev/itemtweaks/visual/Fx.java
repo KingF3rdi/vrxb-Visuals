@@ -30,10 +30,16 @@ import dev.itemtweaks.config.ClientConfig;
  * light, the body shattering; a ground smash, glowing cracks, a gold pillar.
  */
 public final class Fx {
-	public static final String[] HITS = {"Off", "Ring", "Spark", "Shockwave", "Bloom", "Soul", "Slash"};
+	public static final String[] HITS = {"Off", "Ring", "Spark", "Shockwave", "Bloom", "Soul", "Slash", "Ember"};
 	private static final int SLASH = 6;
-	public static final String[] KILLS = {"Off", "Liquid glass", "Light beam", "Shatter"};
+	private static final int EMBER = 7;
+	public static final String[] KILLS = {"Off", "Liquid glass", "Light beam", "Shatter", "Red mist"};
 	private static final int SHATTER = 3;
+	private static final int RED_MIST = 4;
+	/** Ember and red mist keep their own warm colors, like the clips they are modelled on. */
+	private static final int HOT_RED = 0xFF3355;
+	private static final int MIST_RED = 0xE0243A;
+	private static final int EMBER_ORANGE = 0xFF7A2E;
 	public static final String[] MACES = {"Off", "Smash", "Crack", "Gold slam"};
 	private static final List<Burst> bursts = new ArrayList<>();
 	private static int pendingKill = -1;
@@ -141,9 +147,10 @@ public final class Fx {
 				case 2 -> 320L;
 				case 4 -> 650L;
 				case 5 -> 950L;
+				case EMBER -> 750L;
 				default -> 500L;
 			};
-			case KILL -> 1200L;
+			case KILL -> burst.style == RED_MIST ? 1500L : 1200L;
 			case MACE -> burst.style == 2 ? 1300L : 800L;
 		};
 	}
@@ -182,7 +189,13 @@ public final class Fx {
 			int rgb = burst.color;
 			switch (burst.kind) {
 				case HIT -> hit(d, burst.style, t, rgb, front, c, u, v, random);
-				case KILL -> lightBeam(d, t, rgb, front, feet, u, v, random, buffer, pose);
+				case KILL -> {
+					if (burst.style == RED_MIST) {
+						redMist(d, t, front, feet, u, v, random, buffer, pose);
+					} else {
+						lightBeam(d, t, rgb, front, feet, u, v, random, buffer, pose);
+					}
+				}
 				case MACE -> mace(d, burst.style, t, rgb, front, feet, u, v, random, buffer, pose);
 			}
 		}
@@ -220,6 +233,29 @@ public final class Fx {
 					d.spike(front, dir, 0.1F, 0.6F + 1.4F * ease * (0.6F + random.nextFloat() * 0.4F), 0.03F, rgb, fade * 0.9F);
 				}
 			}
+			case EMBER -> { // ember: a red-hot bloom, a thin white ring, and soft orange embers drifting off
+				if (t < 0.4F) {
+					float flash = 1.0F - t / 0.4F;
+					d.glow(front, u, v, 0.45F + ease * 0.35F, HOT_RED, flash, 0.9F);
+					d.glow(front, u, v, 1.0F + ease * 0.6F, HOT_RED, 0.45F * flash, 0.1F);
+				}
+				if (t < 0.55F) {
+					float ring = t / 0.55F;
+					d.ring(front, u, v, 0.18F + ease(ring) * 0.75F, 0.03F + 0.03F * (1.0F - ring), 0xFFE8EC, 1.0F - ring);
+				}
+				Vector3f up = new Vector3f(0.0F, 1.0F, 0.0F);
+				for (int i = 0; i < 11; i++) {
+					// a random direction in 3D, so the embers fly around the body and not just across the screen
+					Vector3f dir = new Vector3f(random.nextFloat() - 0.5F, random.nextFloat() * 0.8F - 0.25F, random.nextFloat() - 0.5F).normalize();
+					float reach = 0.35F + random.nextFloat() * 0.75F;
+					Vector3f p = new Vector3f(dir).mul(0.1F + ease * reach).add(front).fma(t * t * 0.35F, up);
+					float size = 0.07F + random.nextFloat() * 0.09F;
+					int ember = BoxFx.mix(EMBER_ORANGE, HOT_RED, random.nextFloat() * 0.5F);
+					float alpha = (float) Math.pow(fade, 1.4) * (0.65F + random.nextFloat() * 0.35F);
+					d.glow(p, u, v, size * 2.6F, ember, alpha * 0.45F, 0.0F);
+					d.glow(p, u, v, size, ember, alpha, 0.55F);
+				}
+			}
 			case 5 -> { // soul: three ghostly spirals winding up around the body
 				int soul = BoxFx.mix(rgb, 0x9FF5FF, 0.75F);
 				float head = ease * 1.15F; // how far up the spiral has climbed
@@ -253,6 +289,43 @@ public final class Fx {
 					d.glow(front, u, v, 0.55F, rgb, 1.0F - t / 0.3F, 0.9F);
 				}
 			}
+		}
+	}
+
+	/** Kill: a red column swallows the body, red mist billows out and embers float up out of it. */
+	private static void redMist(Draw d, float t, Vector3f front, Vector3f feet, Vector3f u, Vector3f v, RandomSource random,
+			VertexConsumer buffer, PoseStack.Pose pose) {
+		float ease = ease(t);
+		float fade = 1.0F - t;
+		ShatterFx.beam(buffer, pose, new Vec3(feet.x, feet.y, feet.z), 2.2F, t * 0.85F, MIST_RED);
+		if (t < 0.3F) {
+			d.glow(front, u, v, 1.3F, HOT_RED, 1.0F - t / 0.3F, 0.85F);
+		}
+		// the mist: big soft puffs that swell and drift outward
+		for (int i = 0; i < 14; i++) {
+			float a = random.nextFloat() * Mth.TWO_PI;
+			float r = (0.3F + random.nextFloat() * 0.9F) * (0.4F + ease);
+			float h = random.nextFloat() * 1.9F + ease * 0.4F;
+			Vector3f p = new Vector3f(feet).add(Mth.cos(a) * r, h, Mth.sin(a) * r);
+			float size = (0.45F + random.nextFloat() * 0.5F) * (0.6F + ease * 0.9F);
+			d.glow(p, u, v, size, MIST_RED, 0.45F * fade * fade, 0.0F);
+		}
+		Vector3f up = new Vector3f(0.0F, 1.0F, 0.0F);
+		for (int i = 0; i < 16; i++) {
+			float a = random.nextFloat() * Mth.TWO_PI;
+			float r = 0.15F + random.nextFloat() * 0.55F;
+			float h = 0.3F + random.nextFloat() * 1.2F;
+			float rise = 0.8F + random.nextFloat();
+			float size = 0.05F + random.nextFloat() * 0.06F;
+			int ember = BoxFx.mix(EMBER_ORANGE, HOT_RED, random.nextFloat() * 0.6F);
+			float delay = random.nextFloat() * 0.35F;
+			float local = Mth.clamp((t - delay) / 0.65F, 0.0F, 1.0F);
+			if (local <= 0.0F || local >= 1.0F) {
+				continue;
+			}
+			Vector3f p = new Vector3f(feet).add(Mth.cos(a) * r, h, Mth.sin(a) * r).fma(ease(local) * rise, up);
+			d.glow(p, u, v, size * 2.6F, ember, 0.4F * (1.0F - local), 0.0F);
+			d.glow(p, u, v, size, ember, 1.0F - local, 0.6F);
 		}
 	}
 
@@ -462,7 +535,7 @@ public final class Fx {
 			}
 			case KILL -> {
 				particle = ParticleTypes.END_ROD;
-				count = 14;
+				count = burst.style == RED_MIST ? 0 : 14; // red mist draws its own embers
 			}
 			default -> {
 				particle = switch (burst.style) {
@@ -472,7 +545,7 @@ public final class Fx {
 					case 5 -> ParticleTypes.SOUL;
 					default -> ParticleTypes.ENCHANTED_HIT;
 				};
-				count = burst.style == 3 ? 8 : 12;
+				count = burst.style == EMBER ? 0 : burst.style == 3 ? 8 : 12; // ember draws its own
 			}
 		}
 		var random = minecraft.player.getRandom();
