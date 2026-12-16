@@ -55,7 +55,7 @@ public final class SlashFx {
 			Vector3f ru = new Vector3f(u).mul(Mth.cos(roll)).add(new Vector3f(v).mul(Mth.sin(roll)));
 			Vector3f rv = new Vector3f(v).mul(Mth.cos(roll)).sub(new Vector3f(u).mul(Mth.sin(roll)));
 			Vec3 jitter = new Vec3((RANDOM.nextFloat() - 0.5F) * 0.3F, (RANDOM.nextFloat() - 0.5F) * 0.3F, (RANDOM.nextFloat() - 0.5F) * 0.3F);
-			SLASHES.add(new Slash(center.add(jitter), ru, rv, 0.85F + RANDOM.nextFloat() * 0.45F, 0.16F + RANDOM.nextFloat() * 0.06F,
+			SLASHES.add(new Slash(center.add(jitter), ru, rv, 1.1F + RANDOM.nextFloat() * 0.5F, 0.22F + RANDOM.nextFloat() * 0.08F,
 					now + i * 65L, colors[i]));
 		}
 		while (SLASHES.size() > 18) {
