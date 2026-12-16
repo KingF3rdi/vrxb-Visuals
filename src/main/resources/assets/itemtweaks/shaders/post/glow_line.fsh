@@ -50,7 +50,7 @@ void main() {
     float streak = exp(-pow((t - 0.42) / 0.2, 2.0));
     float rim = smoothstep(0.7, 1.0, t) * 0.7 + (1.0 - smoothstep(0.0, 0.25, t)) * 0.45;
     // thin lines have no room for the tube shading; they stay solid
-    float liquid = smoothstep(1.2, 3.0, thickness);
+    float liquid = Secondary.w < 0.0 ? 0.0 : smoothstep(1.2, 3.0, thickness); // pure color: a solid line
     float body = mix(1.0, clamp(0.38 + streak * 0.5 + rim * 0.4, 0.0, 1.0), liquid);
     fragColor = vec4(streak * liquid, rim * liquid, 0.0, cover * (1.0 - center) * body);
 }

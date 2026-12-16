@@ -3,9 +3,9 @@
 		{
 			"type": "ttf",
 			"file": "itemtweaks:inter_semibold.ttf",
-			"size": 15.0,
+			"size": 10.5,
 			"oversample": 3.0,
-			"shift": [0.0, 2.5]
+			"shift": [0.0, 1.5]
 		},
 		{
 			"type": "reference",

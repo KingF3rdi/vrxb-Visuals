@@ -110,6 +110,8 @@ public final class ClientConfig {
 	public int glowSecondary = 0xB388FF;
 	public float glowSpeed = 0.4F;
 	public int glowPreset = 0;
+	/** Outline and hitbox lines in one solid color with a glow of the same color: no white highlights, no inner tint. */
+	public boolean pureGlow = true;
 	public float hitboxThickness = 0.45F;
 	public float hitboxGlow = 0.6F;
 	/** 0 full box, 1 corners only; colors 0 own, 1 gradient to the second color, 2 rainbow. */

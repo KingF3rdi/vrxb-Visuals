@@ -92,7 +92,9 @@ public final class FloatingLyrics {
 		float baseScale = (config.lyricFont == 2 ? 2.0F : 1.0F) * config.lyricSize;
 		int w = zoomW;
 		int h = zoomH;
-		int done = Widgets.accent();
+		// sung part white, the rest a pale tint of the accent (no saturated color on the text)
+		int done = 0xFFFFFFFF;
+		int todo = Ui.mix(Widgets.accent(), 0xFFFFFFFF, 0.6F);
 		Iterator<Floating> iterator = lines.iterator();
 		while (iterator.hasNext()) {
 			Floating floating = iterator.next();
@@ -132,7 +134,7 @@ public final class FloatingLyrics {
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(cx, cy);
 			graphics.pose().scale(scale, scale);
-			LyricText.karaoke(graphics, font, styler, floating.text, 0, -4, progress, Ui.fade(done, alpha), Ui.fade(0xFFF5F6FA, alpha * 0.92F));
+			LyricText.karaoke(graphics, font, styler, floating.text, 0, -4, progress, Ui.fade(done, alpha), Ui.fade(todo, alpha * 0.92F));
 			graphics.pose().popMatrix();
 		}
 	}
@@ -189,7 +191,7 @@ public final class FloatingLyrics {
 		lines.add(new Floating(index, text, x, y, now));
 	}
 
-	/** Floor lines: real text in the world, flat on the ground, the sung part in the accent color. */
+	/** Floor lines: real text in the world, flat on the ground, the sung part white. */
 	public static void renderWorld(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context) {
 		if (lines.isEmpty() || context.consumers() == null) {
 			return;
@@ -231,8 +233,8 @@ public final class FloatingLyrics {
 			float x = -font.width(floating.text) / 2.0F;
 			float y = -4.0F - (1.0F - in) * 4.0F;
 			int a = Math.round(alpha * 255) << 24;
-			font.drawInBatch(done, x, y, a | (Widgets.accent() & 0xFFFFFF), true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
-			font.drawInBatch(rest, x + font.width(done), y, a | 0xF5F6FA, true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
+			font.drawInBatch(done, x, y, a | 0xFFFFFF, true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
+			font.drawInBatch(rest, x + font.width(done), y, a | (Ui.mix(Widgets.accent(), 0xFFFFFFFF, 0.6F) & 0xFFFFFF), true, matrix, context.consumers(), Font.DisplayMode.POLYGON_OFFSET, 0, 0xF000F0);
 		}
 	}
 

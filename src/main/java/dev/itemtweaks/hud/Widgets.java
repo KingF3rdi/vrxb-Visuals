@@ -370,8 +370,7 @@ public final class Widgets {
 			Track track = Music.track();
 			boolean sample = preview && !track.hasSong();
 			Font font = font();
-			Ui.chip(graphics, x, y, W, CARD, 6.0F, Ui.glass(0x0E0E12));
-			graphics.nextStratum();
+			panel(graphics, x, y, W, CARD, 6.0F);
 
 			int ax = x + 6;
 			int ay = y + 6;
@@ -388,6 +387,7 @@ public final class Widgets {
 				graphics.nextStratum();
 				graphics.blit(RenderPipelines.GUI_TEXTURED, cover, ax, ay, 0.0F, 0.0F, art, art, art, art, Ui.fade(0xFFFFFFFF, coverIn));
 			}
+			Ui.outlineRound(graphics, ax, ay, art, art, 3.0F, 0x1EFFFFFF);
 
 			int tx = x + 6 + art + 7;
 			int tw = x + W - 7 - tx;
@@ -437,7 +437,7 @@ public final class Widgets {
 			Ui.small(graphics, font, Ui.fit(font, album, Math.round(tw / 0.65F)), tx + slide, y + 31.5F, 0.65F, Ui.fade(Ui.MUTED, enter));
 			float ratio = duration > 0 ? position / (float) duration : 0.0F;
 			Ui.bar(graphics, tx, y + 39, tw, ratio, 0x38FFFFFF, 0xFFF5F6FA);
-			Ui.dot(graphics, tx + tw * Mth.clamp(ratio, 0.0F, 1.0F), y + 40, 1.6F, 0xFFFFFFFF);
+			Ui.dot(graphics, tx + tw * Mth.clamp(ratio, 0.0F, 1.0F), y + 40, 2.0F, 0xFFFFFFFF);
 			String elapsed = Stats.duration(position);
 			String total = duration > 0 ? Stats.duration(duration) : "--:--";
 			Ui.small(graphics, font, elapsed, tx, y + 43.5F, 0.55F, Ui.MUTED);
@@ -475,19 +475,19 @@ public final class Widgets {
 		}
 
 		private void renderLine(GuiGraphics graphics, Font font, int x, int y, boolean preview) {
-			Ui.chip(graphics, x, y, W, LINE, 4.0F, Ui.glass(0x0E0E12));
-			graphics.nextStratum();
+			panel(graphics, x, y, W, LINE, 4.0F);
 			Track track = Music.track();
 			Lyrics lyrics = Music.lyrics();
 			int center = x + W / 2;
 			int textY = y + 3;
 			if (!track.hasSong()) {
-				LyricText.karaoke(graphics, font, "Ba-ba-ba-da-ba", center, textY, 0.75F, 0.55F, accent(), 0xFFF5F6FA, false);
+				LyricText.karaoke(graphics, font, Ui::bold, "Ba-ba-ba-da-ba", center, y + 2, 0.55F, 0xFFFFFFFF, TODO);
 				return;
 			}
 			if (lyrics.isEmpty()) {
 				String note = Music.lyricsLoading() ? "Finding lyrics..." : "No synced lyrics for this song";
-				Ui.small(graphics, font, note, center - font.width(note) * 0.65F / 2.0F, textY + 0.5F, 0.65F, Ui.MUTED);
+				Component line = Ui.caption(note);
+				graphics.drawString(font, line, center - Ui.width(line) / 2, textY, Ui.MUTED, false);
 				return;
 			}
 			long position = track.positionNow();
@@ -495,11 +495,11 @@ public final class Widgets {
 			Lyrics.Line current = lyrics.line(index);
 			String text = current == null || current.text().isBlank() ? "\u266a" : current.text();
 			float progress = current == null ? 0.0F : lyrics.progress(index, position, track.durationMs());
-			float scale = 0.75F;
-			int currentW = Math.round(font.width(text) * scale);
+			// current line bold and white (the sung part) over dim grey, the lines around it small and faded at the sides
+			int currentW = Ui.width(Ui.bold(text));
 			if (currentW > W - 12) {
-				text = Ui.fit(font, text, Math.round((W - 12) / scale));
-				currentW = Math.round(font.width(text) * scale);
+				text = Ui.fit(Ui::bold, text, W - 12).getString();
+				currentW = Ui.width(Ui.bold(text));
 			}
 			long now = System.currentTimeMillis();
 			if (index != lineIndex) {
@@ -508,28 +508,42 @@ public final class Widgets {
 			}
 			float enter = animated() ? progress(now - lineAt, 220.0F) : 1.0F;
 			int rise = Math.round((1.0F - enter) * 4.0F);
-			LyricText.karaoke(graphics, font, text, center, textY + rise, scale, progress, Ui.fade(accent(), enter), Ui.fade(0xFFF5F6FA, enter), false);
+			LyricText.karaoke(graphics, font, Ui::bold, text, center, y + 2 + rise, progress, Ui.fade(0xFFFFFFFF, enter), Ui.fade(TODO, enter));
 			int side = (W - currentW) / 2 - 10;
 			if (side > 16) {
-				float sideScale = 0.6F;
 				Lyrics.Line previous = lyrics.line(index - 1);
 				Lyrics.Line next = lyrics.line(index + 1);
 				if (previous != null && !previous.text().isBlank()) {
-					String tail = tail(font, previous.text(), Math.round(side / sideScale));
-					Ui.small(graphics, font, tail, center - currentW / 2.0F - 6 - font.width(tail) * sideScale, textY + 1, sideScale, 0x80A4A8B4);
+					Component tail = Ui.caption(tail(previous.text(), side));
+					graphics.drawString(font, tail, center - currentW / 2 - 6 - Ui.width(tail), textY, 0x80A4A8B4, false);
 				}
 				if (next != null && !next.text().isBlank()) {
-					String head = font.plainSubstrByWidth(next.text(), Math.round(side / sideScale));
-					Ui.small(graphics, font, head, center + currentW / 2.0F + 6, textY + 1, sideScale, 0x80A4A8B4);
+					graphics.drawString(font, Ui.fit(Ui::caption, next.text(), side), center + currentW / 2 + 6, textY, 0x80A4A8B4, false);
 				}
 			}
 		}
 
-		private static String tail(Font font, String text, int width) {
-			if (font.width(text) <= width) {
+		private static final int TODO = 0xFF8E92A0;
+
+		/** The end of the text that fits in width (caption font), led by dots when cut. */
+		private static String tail(String text, int width) {
+			if (Ui.width(Ui.caption(text)) <= width) {
 				return text;
 			}
-			return font.plainSubstrByWidth(text, width, true);
+			int start = 0;
+			while (start < text.length() && Ui.width(Ui.caption("..." + text.substring(start).stripLeading())) > width) {
+				start++;
+			}
+			return "..." + text.substring(start).stripLeading();
+		}
+
+		/** A clean dark card: soft shadow, a slightly lighter top and a fine border, no rim light. */
+		private static void panel(GuiGraphics graphics, int x, int y, int width, int height, float radius) {
+			int bg = Ui.glass(0x0C0C10);
+			if ((bg >>> 24) > 0) {
+				Ui.surface(graphics, x, y, width, height, radius, bg);
+			}
+			graphics.nextStratum();
 		}
 
 		private static int[] controlRect(int cardX, int cardY, int index) {

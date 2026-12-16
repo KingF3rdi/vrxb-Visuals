@@ -159,6 +159,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				colors(() -> c.hitboxColor, v -> c.hitboxColor = v)),
 			module("Outlines", "A colored outline around players you can see.", () -> c.outlines, v -> c.outlines = v,
 				cycle("Preset", () -> c.glowPreset, ClientScreen::glowPreset, ClientScreen.GLOW_PRESETS),
+				toggle("Pure color", () -> c.pureGlow, v -> c.pureGlow = v),
 				toggle("Glow", () -> c.outlineGlow, v -> c.outlineGlow = v),
 				slider("Thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, HudMenuScreen::percent),
 				slider("Glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, HudMenuScreen::percent),

@@ -28,7 +28,8 @@ public final class GlowUniforms {
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			ByteBuffer data = Std140Builder.onStack(stack, 64)
 				.putVec4(r(c.outlineColor), g(c.outlineColor), b(c.outlineColor), Mth.clamp(c.glowMode, 0, 2))
-				.putVec4(r(c.glowSecondary), g(c.glowSecondary), b(c.glowSecondary), 0.2F + c.glowSpeed * 3.0F)
+				// the sign of the speed carries the pure color switch (the block has no free slot)
+				.putVec4(r(c.glowSecondary), g(c.glowSecondary), b(c.glowSecondary), (c.pureGlow ? -1.0F : 1.0F) * (0.2F + c.glowSpeed * 3.0F))
 				.putVec4(intensity, radius, c.glowInner, c.glowOuter)
 				.putVec4(1.0F + Mth.clamp(c.outlineThickness, 0.0F, 1.0F) * 3.5F, Mth.clamp(c.outlineOpacity, 0.0F, 1.0F), taps, time % 3600.0F)
 				.get();

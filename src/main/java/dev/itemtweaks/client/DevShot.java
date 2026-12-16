@@ -120,6 +120,8 @@ public final class DevShot {
 			dev.itemtweaks.config.ClientConfig.get().hitboxStyle = 1;
 			dev.itemtweaks.config.ClientConfig.get().hitboxMode = 2;
 		}, 60));
+		// the HUD editor shows the music card with its sample song and lyric line
+		STEPS.add(new Step("vrxb_hudedit", () -> Minecraft.getInstance().setScreen(new dev.itemtweaks.hud.HudEditorScreen(null)), 40));
 		STEPS.add(new Step("vrxb_preview", () -> {
 			Minecraft.getInstance().options.hideGui = false;
 			Minecraft.getInstance().player.connection.sendCommand("item replace entity @s weapon.offhand with air");

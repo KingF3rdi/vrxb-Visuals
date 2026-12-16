@@ -138,6 +138,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Outline glow", "A soft halo around the outline.", () -> c.outlineGlow, v -> c.outlineGlow = v));
 				this.rows.add(slider("Outline thickness", () -> c.outlineThickness, v -> c.outlineThickness = (float) v, ClientScreen::percent));
 				this.rows.add(cycle("Glow preset", "A starting point; every slider below still works.", () -> c.glowPreset, ClientScreen::glowPreset, GLOW_PRESETS));
+				this.rows.add(toggle("Pure color", "Outline and hitbox lines in one solid color with a glow of the same color, no white highlights.", () -> c.pureGlow, v -> c.pureGlow = v));
 				this.rows.add(slider("Outline glow amount", () -> c.outlineGlowAmount, v -> c.outlineGlowAmount = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Glow radius", () -> c.glowRadius, v -> c.glowRadius = (float) v, ClientScreen::percent));
 				this.rows.add(slider("Outer glow", () -> c.glowOuter, v -> c.glowOuter = (float) v, ClientScreen::percent));
@@ -366,7 +367,7 @@ public final class ClientScreen extends ZoomScreen {
 	// element (the slider too) away from the mouse, so the value waits until the button is released.
 	private static Float pendingUiSize;
 
-	static final String[] GLOW_PRESETS = {"Reference", "Soft glow", "Neon", "Clean competitive", "Minimal"};
+	static final String[] GLOW_PRESETS = {"Reference", "Soft glow", "Neon", "Clean competitive", "Minimal", "Pure red"};
 
 	/** radius, inner, outer, intensity, thickness, line opacity, quality; Minimal turns the glow off. */
 	public static void glowPresetPublic(int preset) {
@@ -380,7 +381,8 @@ public final class ClientScreen extends ZoomScreen {
 			{0.75F, 0.1F, 0.8F, 0.5F, 0.25F, 0.7F, 2},
 			{0.35F, 0.45F, 1.0F, 1.0F, 0.67F, 1.0F, 2},
 			{0.15F, 0.0F, 0.5F, 0.4F, 0.5F, 1.0F, 1},
-			{0.2F, 0.0F, 0.0F, 0.0F, 0.34F, 0.85F, 0}
+			{0.2F, 0.0F, 0.0F, 0.0F, 0.34F, 0.85F, 0},
+			{0.4F, 0.0F, 1.0F, 1.0F, 0.15F, 1.0F, 2}
 		};
 		float[] v = values[Mth.clamp(preset, 0, values.length - 1)];
 		c.glowPreset = preset;
@@ -392,6 +394,18 @@ public final class ClientScreen extends ZoomScreen {
 		c.outlineThickness = v[4];
 		c.outlineOpacity = v[5];
 		c.glowQuality = (int) v[6];
+		c.pureGlow = preset == 5;
+		if (preset == 5) {
+			// one red for everything: outline, hitbox and glow, thin lines
+			c.outlineColor = 0xFF2A2A;
+			c.hitboxColor = 0xFF3A2A;
+			c.glowMode = 0;
+			c.hitboxMode = 0;
+			c.outlineHealth = false;
+			c.hitboxThickness = 0.25F;
+			c.hitboxGlow = 1.0F;
+			c.hitboxFill = 0.0F;
+		}
 	}
 
 	static double uiSizeValue() {
