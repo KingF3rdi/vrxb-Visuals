@@ -161,37 +161,29 @@ public final class Fx {
 	// ---- crystals ----
 
 	private static final List<Pop> pops = new ArrayList<>();
-	private static final long BUBBLE_LIFE = 450L;
-	private static final long BLAST_LIFE = 700L;
+	private static final long POP_LIFE = 340L;
 
-	/** A crystal showed up; only ones within reach get the bubble, not every crystal that comes into view. */
-	public static void onCrystal(net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal) {
-		Minecraft minecraft = Minecraft.getInstance();
-		if (ClientConfig.get().crystalFx && minecraft.player != null && crystal.distanceToSqr(minecraft.player) < 8.0 * 8.0) {
-			addPop(new Pop(crystal.position().add(0.0, 1.0, 0.0), false, System.currentTimeMillis()));
-		}
-	}
-
-	/** An explosion; crystal-sized ones (respawn anchors and beds are close) get the white burst. */
+	/** An explosion; crystal-sized ones (respawn anchors and beds are close) get the white pop. */
 	public static void onExplosion(Vec3 center, float radius) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (ClientConfig.get().crystalFx && radius >= 4.5F && radius <= 6.5F && minecraft.player != null && center.distanceToSqr(minecraft.player.position()) < 48.0 * 48.0) {
-			addPop(new Pop(center, true, System.currentTimeMillis()));
+			// the explosion is at the crystal's base; the ring sits around its body
+			pops.add(new Pop(center.add(0.0, 0.85, 0.0), System.currentTimeMillis()));
+			if (pops.size() > 16) {
+				pops.remove(0);
+			}
 		}
 	}
 
-	private static void addPop(Pop pop) {
-		pops.add(pop);
-		if (pops.size() > 16) {
-			pops.remove(0);
-		}
-	}
-
+	/**
+	 * A crystal pop: for a moment a bright white ring of light around the crystal, facing you, milky inside, with thin
+	 * rays shooting out of it; then it turns into a pale see-through puff that drifts up and is gone.
+	 */
 	private static void renderPops(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, long now) {
 		Iterator<Pop> iterator = pops.iterator();
 		while (iterator.hasNext()) {
 			Pop pop = iterator.next();
-			float t = (now - pop.born) / (float) (pop.blast ? BLAST_LIFE : BUBBLE_LIFE);
+			float t = (now - pop.born) / (float) POP_LIFE;
 			if (t >= 1.0F) {
 				iterator.remove();
 				continue;
@@ -205,36 +197,35 @@ public final class Fx {
 			u.normalize();
 			Vector3f v = new Vector3f(u).cross(n).normalize();
 			Draw d = new Draw(buffer, pose, n);
-			float ease = ease(t);
-			float fade = 1.0F - t;
-			int tint = BoxFx.mix(0xFFFFFF, ClientConfig.get().crystalColor, 0.15F);
-			if (!pop.blast) {
-				// a glass bubble swells up around the crystal and fades: bright rim, faint milky inside
-				float r = 0.35F + ease * 0.95F;
-				d.glow(c, u, v, r, tint, 0.22F * fade, 0.4F);
-				d.ring(c, u, v, r, 0.09F, tint, fade * 0.9F);
-				continue;
+			int tint = BoxFx.mix(0xFFFFFF, ClientConfig.get().crystalColor, 0.08F);
+			float flash = Mth.clamp(t / 0.45F, 0.0F, 1.0F); // the ring
+			if (flash < 1.0F) {
+				float r = 0.68F + ease(flash) * 0.14F;
+				float a = 1.0F - flash * flash;
+				d.glow(c, u, v, r * 1.02F, tint, 0.42F * a, 0.6F); // milky inside
+				d.ring(c, u, v, r, 0.28F, tint, 0.45F * a); // soft light around the ring
+				d.ring(c, u, v, r, 0.055F, 0xFFFFFF, a); // the ring itself
+				RandomSource random = RandomSource.create(pop.born);
+				for (int i = 0; i < 48; i++) {
+					float angle = (i + random.nextFloat() * 0.6F) * Mth.TWO_PI / 48.0F;
+					Vector3f dir = new Vector3f(u).mul(Mth.cos(angle)).add(new Vector3f(v).mul(Mth.sin(angle)));
+					float length = (0.25F + random.nextFloat() * 0.45F) * (0.6F + ease(flash) * 0.6F);
+					d.spike(c, dir, r * 1.04F, length * 0.8F, 0.03F + random.nextFloat() * 0.02F, tint, a * (0.15F + random.nextFloat() * 0.3F));
+				}
 			}
-			// a white ring racing out over the ground with rays of light around it, and a flash at the center
-			Vector3f x = new Vector3f(1.0F, 0.0F, 0.0F);
-			Vector3f z = new Vector3f(0.0F, 0.0F, 1.0F);
-			Vector3f ground = new Vector3f(c).add(0.0F, 0.05F, 0.0F);
-			float r = 0.6F + ease * 4.2F;
-			d.ring(ground, x, z, r, 0.25F * fade + 0.05F, tint, fade);
-			RandomSource random = RandomSource.create(pop.born);
-			for (int i = 0; i < 22; i++) {
-				float a = i * Mth.TWO_PI / 22.0F + (random.nextFloat() - 0.5F) * 0.15F;
-				Vector3f dir = new Vector3f(Mth.cos(a), 0.35F + random.nextFloat() * 0.25F, Mth.sin(a)).normalize();
-				float length = (0.6F + random.nextFloat() * 0.9F) * (0.4F + ease);
-				d.spike(ground, dir, r * 0.55F, length, 0.035F, tint, fade * fade);
-			}
-			if (t < 0.3F) {
-				d.glow(new Vector3f(c).add(0.0F, 0.6F, 0.0F), u, v, 1.6F, tint, 1.0F - t / 0.3F, 0.9F);
+			if (t > 0.3F) {
+				// the puff: a pale glassy ball with a faint rim, rising a little as it fades
+				float p = (t - 0.3F) / 0.7F;
+				float a = (1.0F - p) * (1.0F - p) * Mth.clamp(p * 6.0F, 0.0F, 1.0F);
+				Vector3f puff = new Vector3f(c).add(0.0F, 0.15F + p * 0.35F, 0.0F);
+				float r = 0.75F + ease(p) * 0.25F;
+				d.glow(puff, u, v, r, tint, 0.3F * a, 0.3F);
+				d.ring(puff, u, v, r * 0.92F, 0.12F, tint, 0.3F * a);
 			}
 		}
 	}
 
-	private record Pop(Vec3 at, boolean blast, long born) {
+	private record Pop(Vec3 at, long born) {
 	}
 
 	private static void render(WorldRenderContext context) {

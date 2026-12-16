@@ -146,7 +146,7 @@ public final class Ui {
 	public static void roundGradient(GuiGraphics graphics, int x, int y, int width, int height, float radius, int top, int bottom) {
 		int s = scale();
 		begin(graphics, s);
-		Glass.fillGradient(graphics, x * s, y * s, width * s, height * s, radius * s, top, bottom);
+		Glass.fillGradient(graphics, x * s, y * s, width * s, height * s, corner(radius, width, height) * s, top, bottom);
 		graphics.pose().popMatrix();
 	}
 

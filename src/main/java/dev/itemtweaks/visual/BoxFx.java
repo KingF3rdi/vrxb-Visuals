@@ -82,9 +82,9 @@ final class BoxFx {
 			band(buffer, pose, a, b, sa, sb, g * 0.35F * pa, g * 0.35F * pb, g * pa, g * pb, ca, cb, look.glowAlpha() * 0.4F, 0.0F);
 		}
 		// liquid: a tube of glowing liquid, bright streak in the middle, see-through body, lighter rim, soft edge.
-		// pure: a thinner solid line in the color itself, only the very core a touch hotter.
+		// pure: light in the color itself, brightest in the middle and fading out, with no white core line.
 		boolean pure = dev.itemtweaks.config.ClientConfig.get().pureGlow;
-		float half = look.linePx() * (pure ? 0.3F : 0.5F);
+		float half = look.linePx() * (pure ? 0.42F : 0.5F);
 		float la = look.lineAlpha();
 		float[][] profile = pure ? PURE : LIQUID;
 		float edgeWhite = pure ? 0.0F : 0.25F;
@@ -107,10 +107,9 @@ final class BoxFx {
 		{1.0F, 0.78F, 0.25F}
 	};
 	private static final float[][] PURE = {
-		{0.0F, 1.0F, 0.45F},
-		{0.35F, 1.0F, 0.12F},
-		{0.7F, 1.0F, 0.0F},
-		{1.0F, 0.85F, 0.0F}
+		{0.0F, 1.0F, 0.0F},
+		{0.5F, 0.92F, 0.0F},
+		{1.0F, 0.6F, 0.0F}
 	};
 
 	private static int whiten(int rgb, float amount) {

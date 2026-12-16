@@ -50,4 +50,16 @@ public class ClientPacketListenerMixin {
 	private void itemtweaks$crystalBurst(ClientboundExplodePacket packet, CallbackInfo callback) {
 		dev.itemtweaks.visual.Fx.onExplosion(packet.center(), packet.radius());
 	}
+
+	/** Clean explosions also drops the big puffs of smoke an explosion throws out since 1.21.9. */
+	@org.spongepowered.asm.mixin.injection.Redirect(
+		method = "handleExplosion",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;trackExplosionEffects(Lnet/minecraft/world/phys/Vec3;FILnet/minecraft/util/random/WeightedList;)V")
+	)
+	private void itemtweaks$cleanPuffs(net.minecraft.client.multiplayer.ClientLevel level, net.minecraft.world.phys.Vec3 center, float radius, int blocks,
+			net.minecraft.util.random.WeightedList<net.minecraft.core.particles.ExplosionParticleInfo> particles) {
+		if (!dev.itemtweaks.config.ClientConfig.get().cleanExplosions) {
+			level.trackExplosionEffects(center, radius, blocks, particles);
+		}
+	}
 }

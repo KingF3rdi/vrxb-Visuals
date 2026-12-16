@@ -125,12 +125,14 @@ public final class DevShot {
 		STEPS.add(new Step("vrxb_crystal_place", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
-			mc.player.connection.sendCommand("summon end_crystal ^ ^ ^4 {ShowBottom:0b}");
+			mc.player.getAbilities().flying = true;
+			mc.player.connection.sendCommand("tp @s ~ ~25 ~ ~ 10");
+			mc.player.connection.sendCommand("execute rotated ~ 0 run summon end_crystal ^ ^ ^4 {ShowBottom:0b}");
 		}, 4));
 		STEPS.add(new Step("vrxb_crystal_pop", () -> {
 			ClientConfig.get().cleanExplosions = true;
 			Minecraft.getInstance().player.connection.sendCommand("damage @e[type=end_crystal,limit=1,sort=nearest] 1");
-		}, 5));
+		}, 2));
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);

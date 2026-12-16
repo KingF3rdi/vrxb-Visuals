@@ -44,8 +44,8 @@ void main() {
     float intensity = Shape.x;
     float glow = 1.0 - exp(-(near.a * 1.6 + far.a * 1.1) * 2.2 * intensity);
     float outer = glow * Shape.w * (1.0 - inside) * (Secondary.w < 0.0 ? 0.85 : 0.6);
-    bool pure = Secondary.w < 0.0; // one solid color: no white in the line, no tint over the model
-    float inner = pure ? 0.0 : (1.0 - near.a) * inside * Shape.z * 0.45 * intensity;
+    bool pure = Secondary.w < 0.0; // one solid color: no white in the line
+    float inner = (1.0 - near.a) * inside * Shape.z * 0.45 * intensity;
     float edge = line.a * Line.y;
 
     // liquid line (line.r streak, line.g rim) laid over a light aura, so the aura shows through the line

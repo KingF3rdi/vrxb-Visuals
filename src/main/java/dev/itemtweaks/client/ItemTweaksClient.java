@@ -81,11 +81,6 @@ public final class ItemTweaksClient implements ClientModInitializer {
 		WorldItemHighlighter.register();
 		WorldEffects.register();
 		Fx.register();
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-			if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal) {
-				Fx.onCrystal(crystal);
-			}
-		});
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof ChatScreen) {
 				ScreenMouseEvents.allowMouseClick(screen).register((current, event) ->

@@ -196,7 +196,7 @@ public final class ClientConfig {
 	public int capeColor = 0xC8102E;
 	public boolean crystalGlow = true;
 	public int crystalColor = 0xE85CFF;
-	/** A glass bubble when a crystal appears near you, a white ring and rays when a crystal-sized explosion goes off. */
+	/** A white ring of light with rays when a crystal pops. */
 	public boolean crystalFx = true;
 	public float crystalGlowSize = 1.0F;
 

@@ -198,7 +198,7 @@ public final class HudMenuScreen extends ZoomScreen {
 				colors(() -> c.crystalColor, v -> c.crystalColor = v),
 				slider("Size", () -> (c.crystalGlowSize - 0.4) / 1.6, v -> c.crystalGlowSize = (float) (0.4 + v * 1.6),
 					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%")),
-				toggle("Place and pop effects", () -> c.crystalFx, v -> c.crystalFx = v))
+				toggle("Pop effect", () -> c.crystalFx, v -> c.crystalFx = v))
 		)));
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
 			action("Wardrobe", "Try cosmetics and effects on a model you can spin.",
@@ -246,7 +246,7 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("No hurt camera", "The view stays still when you take damage.", () -> c.noHurtCam, v -> c.noHurtCam = v),
 			module("Low fire", "Fire sits lower so you can see.", () -> c.lowFire, v -> c.lowFire = v),
 			module("Low shield", "Your shield sits lower while you block.", () -> c.lowShield, v -> c.lowShield = v),
-			module("Clean explosions", "Hides the explosion cloud from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v),
+			module("Clean explosions", "Hides the explosion cloud and smoke puffs from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v),
 			module("Pause skin", "Your skin stands on the pause screen.", () -> c.pauseSkin, v -> c.pauseSkin = v)
 		)));
 		this.panels.add(new Panel("world", "World", List.of(

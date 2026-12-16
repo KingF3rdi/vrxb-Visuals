@@ -168,11 +168,11 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(action("Preview effects", "Plays the effects on your skin.", () -> this.minecraft.setScreen(new PreviewScreen(this))));
 				this.rows.add(toggle("Crystal glow", "A glowing outline and a soft light around the core.", () -> c.crystalGlow, v -> c.crystalGlow = v));
 				this.rows.add(colors("Crystal color", () -> c.crystalColor, v -> c.crystalColor = v));
-				this.rows.add(toggle("Crystal effects", "A glass bubble when a crystal is placed, a white burst with rays when one explodes.", () -> c.crystalFx, v -> c.crystalFx = v));
+				this.rows.add(toggle("Crystal effects", "A white ring of light with rays when a crystal pops.", () -> c.crystalFx, v -> c.crystalFx = v));
 				this.rows.add(toggle("No hurt camera", "The view stays still when you take damage.", () -> c.noHurtCam, v -> c.noHurtCam = v));
 				this.rows.add(toggle("Low fire", "Fire sits lower so you can see.", () -> c.lowFire, v -> c.lowFire = v));
 				this.rows.add(toggle("Low shield", "Your shield sits lower while you block.", () -> c.lowShield, v -> c.lowShield = v));
-				this.rows.add(toggle("Clean explosions", "Hides the explosion cloud from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v));
+				this.rows.add(toggle("Clean explosions", "Hides the explosion cloud and smoke puffs from crystals.", () -> c.cleanExplosions, v -> c.cleanExplosions = v));
 			}
 			case COSMETICS -> {
 				this.rows.add(note("Cosmetics are client-side. Press F5 to see them; only you can."));
@@ -408,6 +408,7 @@ public final class ClientScreen extends ZoomScreen {
 			c.hitboxThickness = 0.25F;
 			c.hitboxGlow = 1.0F;
 			c.hitboxFill = 0.0F;
+			c.hitboxEyeLine = false; // the look in the video: only the box and the look line
 		}
 	}
 

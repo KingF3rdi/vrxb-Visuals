@@ -541,7 +541,12 @@ public final class Widgets {
 		private static void panel(GuiGraphics graphics, int x, int y, int width, int height, float radius) {
 			int bg = Ui.glass(0x0C0C10);
 			if ((bg >>> 24) > 0) {
-				Ui.surface(graphics, x, y, width, height, radius, bg);
+				// the glassy styles go through chip like every other widget, so the Style switch reaches the card too
+				if (dev.itemtweaks.config.ClientConfig.get().hudStyle == 0) {
+					Ui.surface(graphics, x, y, width, height, radius, bg);
+				} else {
+					Ui.chip(graphics, x, y, width, height, radius, bg);
+				}
 			}
 			graphics.nextStratum();
 		}
