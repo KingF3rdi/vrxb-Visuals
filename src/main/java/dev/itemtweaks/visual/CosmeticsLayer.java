@@ -24,6 +24,20 @@ import dev.itemtweaks.config.ClientConfig;
  */
 public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 	private static final float PX = 1.0F / 16.0F;
+	/** How much further back things on the back sit over a chestplate (armor is drawn a pixel outside the body). */
+	private static final float ARMOR_BACK = 1.1F;
+	/**
+	 * Solid cosmetics write depth, unlike debug quads: otherwise armor drawn after them paints over a cape or scarf even
+	 * where the cloth is in front. See-through parts (crystal glass, glow) keep the debug quads.
+	 */
+	private static final net.minecraft.client.renderer.rendertype.RenderType SOLID = net.minecraft.client.renderer.rendertype.RenderType.create(
+		"itemtweaks_cosmetics",
+		net.minecraft.client.renderer.rendertype.RenderSetup.builder(net.minecraft.client.renderer.RenderPipelines.register(
+			com.mojang.blaze3d.pipeline.RenderPipeline.builder(net.minecraft.client.renderer.RenderPipelines.DEBUG_FILLED_SNIPPET)
+				.withLocation(dev.itemtweaks.ItemTweaks.id("pipeline/cosmetics"))
+				.withCull(false)
+				.withDepthWrite(true)
+				.build())).createRenderSetup());
 
 	public CosmeticsLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
 		super(parent);
@@ -79,7 +93,12 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 			model.body.translateAndRotate(poseStack);
 			float flapSpeed = state.isCrouching ? 0.08F : 0.16F;
 			float flap = Mth.sin(state.ageInTicks * flapSpeed) * 0.5F + 0.5F;
-			if (config.wingStyle == 1) {
+			if (!state.chestEquipment.isEmpty()) {
+				poseStack.translate(0.0F, 0.0F, ARMOR_BACK * PX); // a chestplate sticks out a pixel; the roots sit on it, not in it
+			}
+			if (config.wingStyle == 2) {
+				submitShadowWings(poseStack, collector, config.wingsColor, flap, state.ageInTicks);
+			} else if (config.wingStyle == 1) {
 				submitBatWings(poseStack, collector, config.wingsColor, flap);
 			} else {
 				submitCrystalWings(poseStack, collector, config.wingsColor, 0.4F + flap * 0.3F, state.ageInTicks);
@@ -131,7 +150,7 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 	private static void submitBeanie(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean helmet, float bounce, float swing) {
 		float grow = helmet ? 1.1F : 0.0F;
 		float slouch = 1.7F + bounce * 0.5F;
-		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.knit(rgb));
 			mesh.transform(px());
 			mesh.surface(RIBS * 4, 40, (u, v, out) -> beanie(u, v, grow, slouch, out));
@@ -201,7 +220,7 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 	/** A chunky knit scarf: wrapped twice around the neck with two ends hanging in front, striped and fringed. */
 	private static void submitScarf(PoseStack poseStack, SubmitNodeCollector collector, int rgb, boolean armor, float bounce, float swing) {
 		float grow = armor ? 1.12F : 1.0F;
-		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.knit(rgb));
 			mesh.transform(px().scale(grow, 1.0F, grow));
 			mesh.surface(64, 12, (u, v, out) -> loop(u, v, 1.1F, 3.5F, 2.9F, 0.5F, out));
@@ -269,11 +288,11 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		float lean = (6.0F + state.capeLean / 2.0F + state.capeFlap) * Mth.DEG_TO_RAD;
 		float side = state.capeLean2 / 2.0F * Mth.DEG_TO_RAD;
 		float age = state.ageInTicks;
-		float back = armor ? 3.0F : 2.15F;
+		float back = 2.15F + (armor ? ARMOR_BACK : 0.0F);
 		Mesh.Material velvet = new Mesh.Material(rgb, 1.0F, 0.0F, 0.12F, 9.0F, 0.5F, 0.0F, 0.0F, 0.25F);
 		Mesh.Material gold = Mesh.Material.gold(0xF2C14E);
 		Mesh.Material dark = new Mesh.Material(0x1C1A18, 1.0F, 0.0F, 0.1F, 10.0F, 0.3F, 0.0F, 0.0F);
-		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, velvet);
 			mesh.transform(px());
 			mesh.surface(10, 24, (u, v, out) -> cape(u, v, lean, side, age, back, 0.0F, out));
@@ -315,7 +334,7 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 	private static void submitHalo(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float age, boolean raised) {
 		float y = (raised ? -15.5F : -11.5F) + Mth.sin(age * 0.08F) * 0.5F;
 		float spin = age * 0.03F;
-		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, Mesh.Material.gold(rgb));
 			mesh.transform(px().translate(0.0F, y, 0.0F).rotateY(spin));
 			mesh.torus(4.4F, 0.55F, 32, 8);
@@ -413,7 +432,7 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 		float open = 0.35F + flap * 0.45F;
 		Mesh.Material leather = new Mesh.Material(rgb, 0.96F, 0.0F, 0.22F, 16.0F, 0.25F, 0.0F, 0.0F, 0.6F);
 		Mesh.Material bone = new Mesh.Material(darken(rgb, 0.45F), 1.0F, 0.0F, 0.35F, 22.0F, 0.2F, 0.0F, 0.0F);
-		collector.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, buffer) -> {
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
 			Mesh mesh = new Mesh(pose, buffer, false, leather);
 			mesh.transform(px());
 			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
@@ -466,5 +485,101 @@ public final class CosmeticsLayer extends RenderLayer<AvatarRenderState, PlayerM
 
 	private static Vector3f place(float side, float out, float up, float cos, float sin) {
 		return new Vector3f(side * 1.5F + side * out * cos, 2.5F + up, 2.6F + out * sin);
+	}
+
+	// ---- shadow wings ----
+
+	/** Per blade: tip out, tip up, root up, half width at the root, half width at the tip (model y points down). */
+	private static final float[][] BLADES = {
+		{17.0F, -11.0F, -1.0F, 1.5F, 0.55F},
+		{18.5F, -5.0F, 0.5F, 1.6F, 0.6F},
+		{17.0F, 0.5F, 2.0F, 1.6F, 0.55F},
+		{13.5F, 5.5F, 3.5F, 1.5F, 0.5F},
+		{9.0F, 9.0F, 5.0F, 1.3F, 0.45F}
+	};
+
+	/**
+	 * Angular wings of glossy black plates fanned out like feathers, each with a red neon line running along it and a
+	 * soft glow around the lines. The lower plates open a beat later than the top ones, so the wing fans as it flaps.
+	 */
+	private static void submitShadowWings(PoseStack poseStack, SubmitNodeCollector collector, int rgb, float flap, float age) {
+		float open = 0.3F + flap * 0.4F;
+		float pulse = 0.75F + 0.25F * Mth.sin(age * 0.2F);
+		Mesh.Material plate = new Mesh.Material(0x16161B, 1.0F, 0.3F, 0.7F, 45.0F, 0.3F, 0.0F, 0.0F);
+		Mesh.Material edge = new Mesh.Material(0x2A2A31, 1.0F, 0.3F, 0.6F, 40.0F, 0.35F, 0.0F, 0.0F);
+		Mesh.Material neon = new Mesh.Material(lighten(rgb, 0.15F), 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 0.0F);
+		collector.submitCustomGeometry(poseStack, SOLID, (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, false, plate);
+			mesh.transform(px());
+			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
+				for (int i = 0; i < BLADES.length; i++) {
+					Vector3f[] q = blade(side, i, open);
+					mesh.material(i % 2 == 0 ? plate : edge);
+					slab(mesh, q[0], q[1], q[2], q[3], 0.7F);
+					mesh.material(neon);
+					Vector3f[] line = stripe(q, 0.2F);
+					slab(mesh, line[0], line[1], line[2], line[3], 0.9F);
+				}
+			}
+		});
+		collector.submitCustomGeometry(poseStack, RenderTypes.dragonRays(), (pose, buffer) -> {
+			Mesh mesh = new Mesh(pose, buffer, true, glow(rgb, 0.3F * pulse));
+			mesh.transform(px());
+			for (float side = -1.0F; side <= 1.0F; side += 2.0F) {
+				for (int i = 0; i < BLADES.length; i++) {
+					Vector3f[] line = stripe(blade(side, i, open), 0.55F);
+					slab(mesh, line[0], line[1], line[2], line[3], 1.1F);
+				}
+			}
+		});
+	}
+
+	/** Corners of blade i: root low, root high, tip high, tip low (the tip is cut at an angle). */
+	private static Vector3f[] blade(float side, int i, float open) {
+		float[] b = BLADES[i];
+		float angle = open - i * 0.06F;
+		float cos = Mth.cos(angle);
+		float sin = Mth.sin(angle);
+		float behind = i * 0.4F; // stacked a little apart so the plates overlap cleanly
+		return new Vector3f[] {
+			wingPoint(side, 1.0F, b[2] + b[3], cos, sin, behind),
+			wingPoint(side, 1.0F, b[2] - b[3], cos, sin, behind),
+			wingPoint(side, b[0], b[1] - b[4], cos, sin, behind),
+			wingPoint(side, b[0] - 2.8F, b[1] + b[4], cos, sin, behind)
+		};
+	}
+
+	/** A neon line along a blade, near its upper edge, from a fifth of the way out to just short of the tip. */
+	private static Vector3f[] stripe(Vector3f[] q, float halfWidth) {
+		Vector3f root = new Vector3f(q[0]).lerp(q[1], 0.75F);
+		Vector3f tip = new Vector3f(q[3]).lerp(q[2], 0.7F);
+		Vector3f a = new Vector3f(root).lerp(tip, 0.2F);
+		Vector3f b = new Vector3f(root).lerp(tip, 0.9F);
+		Vector3f across = new Vector3f(q[1]).sub(q[0]).normalize().mul(halfWidth);
+		return new Vector3f[] {new Vector3f(a).sub(across), new Vector3f(a).add(across), new Vector3f(b).add(across), new Vector3f(b).sub(across)};
+	}
+
+	private static Vector3f wingPoint(float side, float out, float up, float cos, float sin, float behind) {
+		return new Vector3f(side * 2.0F + side * out * cos, 2.0F + up, 2.6F + out * sin + behind);
+	}
+
+	/** A flat plate with real thickness from the quad a, b, c, d: both faces and the four edges, flat-shaded. */
+	private static void slab(Mesh mesh, Vector3f a, Vector3f b, Vector3f c, Vector3f d, float thickness) {
+		Vector3f n = new Vector3f(b).sub(a).cross(new Vector3f(d).sub(a));
+		if (n.lengthSquared() < 1.0E-8F) {
+			return;
+		}
+		n.normalize().mul(thickness * 0.5F);
+		Vector3f[] top = {new Vector3f(a).add(n), new Vector3f(b).add(n), new Vector3f(c).add(n), new Vector3f(d).add(n)};
+		Vector3f[] bottom = {new Vector3f(a).sub(n), new Vector3f(b).sub(n), new Vector3f(c).sub(n), new Vector3f(d).sub(n)};
+		mesh.tri(top[0], top[1], top[2]);
+		mesh.tri(top[0], top[2], top[3]);
+		mesh.tri(bottom[0], bottom[2], bottom[1]);
+		mesh.tri(bottom[0], bottom[3], bottom[2]);
+		for (int k = 0; k < 4; k++) {
+			int l = (k + 1) % 4;
+			mesh.tri(top[k], bottom[k], bottom[l]);
+			mesh.tri(top[k], bottom[l], top[l]);
+		}
 	}
 }

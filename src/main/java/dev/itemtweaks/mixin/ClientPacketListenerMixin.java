@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.world.entity.Entity;
 
@@ -40,5 +41,13 @@ public class ClientPacketListenerMixin {
 	)
 	private void itemtweaks$measureTps(ClientboundSetTimePacket packet, CallbackInfo callback) {
 		Stats.onTimePacket(packet.gameTime());
+	}
+
+	@Inject(
+		method = "handleExplosion",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V", shift = At.Shift.AFTER)
+	)
+	private void itemtweaks$crystalBurst(ClientboundExplodePacket packet, CallbackInfo callback) {
+		dev.itemtweaks.visual.Fx.onExplosion(packet.center(), packet.radius());
 	}
 }

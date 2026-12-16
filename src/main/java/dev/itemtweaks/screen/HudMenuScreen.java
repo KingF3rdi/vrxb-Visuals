@@ -197,7 +197,8 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("Crystal glow", "A glowing outline and a soft light around the core.", () -> c.crystalGlow, v -> c.crystalGlow = v,
 				colors(() -> c.crystalColor, v -> c.crystalColor = v),
 				slider("Size", () -> (c.crystalGlowSize - 0.4) / 1.6, v -> c.crystalGlowSize = (float) (0.4 + v * 1.6),
-					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%")))
+					v -> Component.literal(Math.round((0.4 + v * 1.6) * 100) + "%")),
+				toggle("Place and pop effects", () -> c.crystalFx, v -> c.crystalFx = v))
 		)));
 		this.panels.add(new Panel("cosmetics", "Cosmetics", List.of(
 			action("Wardrobe", "Try cosmetics and effects on a model you can spin.",
@@ -209,7 +210,7 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("Cape", "A cloth cape with a checkered gold trim that swings as you move.", () -> c.cape, v -> c.cape = v,
 				colors(() -> c.capeColor, v -> c.capeColor = v)),
 			module("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v,
-				cycle("Style", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"),
+				cycle("Style", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat", "Shadow"),
 				colors(() -> c.wingsColor, v -> c.wingsColor = v)),
 			module("Floating crystals", "Three crystals circle you, each with a glowing core.", () -> c.crystals, v -> c.crystals = v,
 				colors(() -> c.crystalsColor, v -> c.crystalsColor = v)),

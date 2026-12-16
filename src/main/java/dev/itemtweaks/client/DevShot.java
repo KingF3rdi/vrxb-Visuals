@@ -104,6 +104,33 @@ public final class DevShot {
 			ClientConfig.get().wings = false; // the cape alone, wings would cover it
 			Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK);
 		}, 40));
+		// every cosmetic over full armor, front and back, to catch clipping
+		STEPS.add(new Step("vrxb_armor_front", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.player.connection.sendCommand("item replace entity @s armor.head with netherite_helmet");
+			mc.player.connection.sendCommand("item replace entity @s armor.chest with netherite_chestplate");
+			mc.player.connection.sendCommand("item replace entity @s armor.legs with netherite_leggings");
+			mc.player.connection.sendCommand("item replace entity @s armor.feet with netherite_boots");
+			ClientConfig.get().wings = false;
+			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+		}, 40));
+		STEPS.add(new Step("vrxb_armor_back", () -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK), 30));
+		STEPS.add(new Step("vrxb_armor_wings", () -> {
+			ClientConfig c = ClientConfig.get();
+			c.wings = true;
+			c.cape = false;
+			c.wingStyle = Integer.getInteger("vrxb.wing", 2);
+		}, 30));
+		// crystal effects: the glass bubble when one is placed, the white burst when it blows up
+		STEPS.add(new Step("vrxb_crystal_place", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.connection.sendCommand("summon end_crystal ^ ^ ^4 {ShowBottom:0b}");
+		}, 4));
+		STEPS.add(new Step("vrxb_crystal_pop", () -> {
+			ClientConfig.get().cleanExplosions = true;
+			Minecraft.getInstance().player.connection.sendCommand("damage @e[type=end_crystal,limit=1,sort=nearest] 1");
+		}, 5));
 		STEPS.add(new Step("vrxb_menu", () -> {
 			Minecraft mc = Minecraft.getInstance();
 			mc.options.setCameraType(CameraType.FIRST_PERSON);

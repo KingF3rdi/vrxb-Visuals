@@ -168,6 +168,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(action("Preview effects", "Plays the effects on your skin.", () -> this.minecraft.setScreen(new PreviewScreen(this))));
 				this.rows.add(toggle("Crystal glow", "A glowing outline and a soft light around the core.", () -> c.crystalGlow, v -> c.crystalGlow = v));
 				this.rows.add(colors("Crystal color", () -> c.crystalColor, v -> c.crystalColor = v));
+				this.rows.add(toggle("Crystal effects", "A glass bubble when a crystal is placed, a white burst with rays when one explodes.", () -> c.crystalFx, v -> c.crystalFx = v));
 				this.rows.add(toggle("No hurt camera", "The view stays still when you take damage.", () -> c.noHurtCam, v -> c.noHurtCam = v));
 				this.rows.add(toggle("Low fire", "Fire sits lower so you can see.", () -> c.lowFire, v -> c.lowFire = v));
 				this.rows.add(toggle("Low shield", "Your shield sits lower while you block.", () -> c.lowShield, v -> c.lowShield = v));
@@ -183,7 +184,7 @@ public final class ClientScreen extends ZoomScreen {
 				this.rows.add(toggle("Cape", "A cloth cape with a checkered gold trim that swings as you move.", () -> c.cape, v -> c.cape = v));
 				this.rows.add(colors("Cape color", () -> c.capeColor, v -> c.capeColor = v));
 				this.rows.add(toggle("Wings", "Crystal shards with glowing cores, or bat wings. Hidden while you wear an elytra.", () -> c.wings, v -> c.wings = v));
-				this.rows.add(cycle("Wing style", "Crystal or bat.", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat"));
+				this.rows.add(cycle("Wing style", "Crystal, bat, or black plates with red neon lines.", () -> c.wingStyle, v -> c.wingStyle = v, "Crystal", "Bat", "Shadow"));
 				this.rows.add(colors("Wing color", () -> c.wingsColor, v -> c.wingsColor = v));
 				this.rows.add(toggle("Halo", "A floating ring above your head.", () -> c.halo, v -> c.halo = v));
 				this.rows.add(colors("Halo color", () -> c.haloColor, v -> c.haloColor = v));

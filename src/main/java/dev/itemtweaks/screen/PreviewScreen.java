@@ -105,6 +105,8 @@ public final class PreviewScreen extends Screen {
 				() -> c.wingsColor, v -> c.wingsColor = v),
 			new Item("Bat wings", 2, PreviewScreen::batWingsIcon, () -> c.wings && c.wingStyle == 1, () -> wings(c, 1),
 				() -> c.wingsColor, v -> c.wingsColor = v),
+			new Item("Shadow wings", 2, PreviewScreen::shadowWingsIcon, () -> c.wings && c.wingStyle == 2, () -> wings(c, 2),
+				() -> c.wingsColor, v -> c.wingsColor = v),
 			new Item("Crystals", 3, PreviewScreen::crystalsIcon, () -> c.crystals, () -> c.crystals = !c.crystals,
 				() -> c.crystalsColor, v -> c.crystalsColor = v),
 			new Item("Trail", 3, PreviewScreen::trailIcon, () -> c.trail, () -> c.trail = !c.trail, null, null)
@@ -698,6 +700,18 @@ public final class PreviewScreen extends Screen {
 		}
 	}
 
+	private static void shadowWingsIcon(GuiGraphics g, float cx, float cy, int color) {
+		for (int side = -1; side <= 1; side += 2) {
+			for (int i = 0; i < 4; i++) {
+				float a = -0.75F + i * 0.45F;
+				float len = 10.0F - i * 1.6F;
+				float ex = cx + side * (1.5F + Mth.cos(a) * len);
+				float ey = cy + Mth.sin(a) * len;
+				Ui.stroke(g, cx + side * 1.5F, cy, ex, ey, 2.2F, 0xFF1C1C22);
+				Ui.stroke(g, cx + side * (1.5F + Mth.cos(a) * len * 0.25F), cy + Mth.sin(a) * len * 0.25F, cx + side * (1.5F + Mth.cos(a) * len * 0.85F), cy + Mth.sin(a) * len * 0.85F, 0.6F, color);
+			}
+		}
+	}
 	private static void haloIcon(GuiGraphics g, float cx, float cy, int color) {
 		Ui.ellipse(g, cx, cy - 1.0F, 8.0F, 3.2F, 1.6F, 0, color);
 		Ui.dot(g, cx, cy + 5.0F, 2.5F, Ui.fade(color, 0.4F));
