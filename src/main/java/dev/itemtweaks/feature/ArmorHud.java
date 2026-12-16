@@ -103,7 +103,12 @@ public final class ArmorHud {
 		int panelW = size[0];
 		int panelH = size[1];
 		if (ModConfig.armorTextBackground()) {
-			dev.itemtweaks.client.ui.Ui.chip(graphics, x, y, panelW, panelH, 5.0F, dev.itemtweaks.client.ui.Ui.glass());
+			if (layout == ArmorHudOptions.Layout.HOTBAR) {
+				// a compact dark tray next to the hotbar
+				dev.itemtweaks.client.ui.Ui.round(graphics, x, y, panelW, panelH, 6.0F, 0xD810121A);
+			} else {
+				dev.itemtweaks.client.ui.Ui.chip(graphics, x, y, panelW, panelH, 5.0F, dev.itemtweaks.client.ui.Ui.glass());
+			}
 			graphics.nextStratum();
 		}
 		if (layout == ArmorHudOptions.Layout.HOTBAR) {
@@ -171,6 +176,10 @@ public final class ArmorHud {
 	private static void drawReadout(GuiGraphics graphics, Font font, ItemStack stack, ArmorHudOptions.Readout readout, int iconX, int iconY, boolean hotbar, int span) {
 		float ratio = ratio(stack);
 		if (ratio < 0.0F) {
+			if (hotbar && stack.getCount() > 1) {
+				// stackables in the tray (totems in the offhand) show how many are left
+				caption(graphics, Integer.toString(stack.getCount()), iconX, iconY, 0xFFE6E8EE);
+			}
 			return;
 		}
 		int color = barColor(stack);
@@ -198,9 +207,19 @@ public final class ArmorHud {
 		String text = readout == ArmorHudOptions.Readout.PERCENT
 			? Math.round(ratio * 100.0F) + "%"
 			: Integer.toString(remaining(stack));
+		if (hotbar) {
+			// small and calm under the icon; the durability color only once it gets low
+			caption(graphics, text, iconX, iconY, ratio < 0.25F ? color : 0xFFE6E8EE);
+			return;
+		}
 		int textX = hotbar ? iconX + (16 - font.width(text)) / 2 : iconX + 20;
 		int textY = hotbar ? iconY + 17 : iconY + 4;
 		graphics.drawString(font, text, textX, textY, color, true);
+	}
+
+	private static void caption(GuiGraphics graphics, String text, int iconX, int iconY, int color) {
+		net.minecraft.network.chat.Component line = dev.itemtweaks.client.ui.Ui.caption(text);
+		dev.itemtweaks.client.ui.Ui.text(graphics, line, iconX + (16 - dev.itemtweaks.client.ui.Ui.width(line)) / 2, iconY + 18, color);
 	}
 
 	private static int[] measure(Font font, ItemStack[] slots, boolean keepEmpty) {
@@ -213,7 +232,7 @@ public final class ArmorHud {
 		int pad = 3;
 		if (layout == ArmorHudOptions.Layout.HOTBAR) {
 			int cell = cellWidth(font, slots, readout);
-			int height = pad * 2 + (readout == ArmorHudOptions.Readout.BAR ? 18 : 28);
+			int height = pad * 2 + (readout == ArmorHudOptions.Readout.BAR ? 18 : 26);
 			return new int[] {pad * 2 + shown * cell, height};
 		}
 		int textW = textWidth(font, slots, readout);
@@ -261,10 +280,16 @@ public final class ArmorHud {
 		};
 	}
 
+	/** The four armor pieces; the hotbar layout adds the offhand item when there is one. */
 	private static ItemStack[] equipped(Player player) {
-		ItemStack[] slots = new ItemStack[ORDER.length];
+		ItemStack offhand = player.getOffhandItem();
+		boolean extra = ModConfig.armorLayout() == ArmorHudOptions.Layout.HOTBAR && !offhand.isEmpty();
+		ItemStack[] slots = new ItemStack[ORDER.length + (extra ? 1 : 0)];
 		for (int i = 0; i < ORDER.length; i++) {
 			slots[i] = player.getItemBySlot(ORDER[i]);
+		}
+		if (extra) {
+			slots[ORDER.length] = offhand;
 		}
 		return slots;
 	}

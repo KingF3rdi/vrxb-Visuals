@@ -118,6 +118,11 @@ public final class ClientConfig {
 	public int hitboxSecondary = 0xB388FF;
 	public float hitboxFill = 0.06F;
 	public float hitboxOpacity = 1.0F;
+	/** The F3+B extras: red line at eye height, blue line where the entity looks. */
+	public boolean hitboxEyeLine = true;
+	public boolean hitboxLookLine = true;
+	/** A light red tint on a hitbox while that entity takes damage. */
+	public boolean hitboxHurtFlash = true;
 	public boolean mobsToo = false;
 
 	public boolean shieldStatus = true;

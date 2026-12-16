@@ -140,10 +140,14 @@ public final class HudMenuScreen extends ZoomScreen {
 			module("Own nametag", "See your own tag in third person.", () -> c.nametagOwn, v -> c.nametagOwn = v)
 		)));
 		this.panels.add(new Panel("combat", "Combat", List.of(
-			module("Target box", "A glowing box on whoever you last hit.", () -> c.targetBox, v -> c.targetBox = v,
+			module("Target box", "A brighter box on whoever you last hit. Off, they keep the normal hitbox (turn off Hitboxes for none).",
+				() -> c.targetBox, v -> c.targetBox = v,
 				colors(() -> c.targetColor, v -> c.targetColor = v)),
 			module("Hitboxes", "Glowing boxes on players you can see. Gold burst on a totem pop.", () -> c.hitboxes, v -> c.hitboxes = v,
 				toggle("Mobs too", () -> c.mobsToo, v -> c.mobsToo = v),
+				toggle("Eye line", () -> c.hitboxEyeLine, v -> c.hitboxEyeLine = v),
+				toggle("Look line", () -> c.hitboxLookLine, v -> c.hitboxLookLine = v),
+				toggle("Damage flash", () -> c.hitboxHurtFlash, v -> c.hitboxHurtFlash = v),
 				slider("Thickness", () -> c.hitboxThickness, v -> c.hitboxThickness = (float) v, HudMenuScreen::percent),
 				slider("Glow", () -> c.hitboxGlow, v -> c.hitboxGlow = (float) v, HudMenuScreen::percent),
 				slider("Line opacity", () -> c.hitboxOpacity, v -> c.hitboxOpacity = (float) v, HudMenuScreen::percent),

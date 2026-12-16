@@ -125,6 +125,30 @@ public final class DevShot {
 			Minecraft.getInstance().player.connection.sendCommand("item replace entity @s weapon.offhand with air");
 			Minecraft.getInstance().setScreen(new dev.itemtweaks.screen.PreviewScreen(null));
 		}, 60));
+		STEPS.add(new Step("vrxb_slash", () -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.setScreen(null);
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.connection.sendCommand("item replace entity @s armor.head with diamond_helmet");
+			mc.player.connection.sendCommand("item replace entity @s armor.chest with netherite_chestplate");
+			mc.player.connection.sendCommand("item replace entity @s armor.legs with diamond_leggings");
+			mc.player.connection.sendCommand("item replace entity @s armor.feet with diamond_boots");
+			mc.player.connection.sendCommand("item replace entity @s weapon.offhand with totem_of_undying");
+			mc.player.connection.sendCommand("give @s totem_of_undying 5");
+			dev.itemtweaks.config.ModConfig.setArmorLayout(dev.itemtweaks.config.ArmorHudOptions.Layout.HOTBAR);
+			net.minecraft.world.entity.LivingEntity zombie = nearestZombie(mc);
+			if (zombie != null) {
+				dev.itemtweaks.visual.SlashFx.play(zombie.position().add(0.0, zombie.getBbHeight() * 0.55, 0.0), ClientConfig.get().effectColor);
+			}
+		}, 4));
+		STEPS.add(new Step("vrxb_shatter", () -> {
+			ClientConfig.get().killEffect = 3;
+			net.minecraft.world.entity.LivingEntity zombie = nearestZombie(Minecraft.getInstance());
+			if (zombie != null) {
+				dev.itemtweaks.visual.ShatterFx.burst(zombie, zombie.position(), true);
+			}
+		}, 6));
+		STEPS.add(new Step("vrxb_shatter_late", () -> { }, 12));
 		STEPS.add(new Step("vrxb_preview_bat", () -> {
 			ClientConfig c = ClientConfig.get();
 			c.wingStyle = 1;
@@ -147,6 +171,17 @@ public final class DevShot {
 			STEPS.removeIf(step -> !step.name().equals("vrxb_hud") && !keep.contains(step.name()));
 		}
 		ClientTickEvents.END_CLIENT_TICK.register(DevShot::tick);
+	}
+
+	private static net.minecraft.world.entity.LivingEntity nearestZombie(Minecraft mc) {
+		net.minecraft.world.entity.LivingEntity best = null;
+		for (net.minecraft.world.entity.Entity entity : mc.level.entitiesForRendering()) {
+			if (entity.getType() == net.minecraft.world.entity.EntityType.ZOMBIE && entity instanceof net.minecraft.world.entity.LivingEntity zombie
+					&& (best == null || zombie.distanceToSqr(mc.player) < best.distanceToSqr(mc.player))) {
+				best = zombie;
+			}
+		}
+		return best;
 	}
 
 	private static void tick(Minecraft mc) {

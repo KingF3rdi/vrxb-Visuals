@@ -266,12 +266,12 @@ public final class Widgets {
 
 		@Override
 		public int width(boolean preview) {
-			return 6 + 16 + 5 + Math.max(Ui.width(Ui.bold("00")), Ui.width(Ui.bold(Integer.toString(count(preview))))) + 9;
+			return 5 + 12 + 4 + Math.max(Ui.width(Ui.bold("00")), Ui.width(Ui.bold(Integer.toString(count(preview))))) + 8;
 		}
 
 		@Override
 		public int height(boolean preview) {
-			return 20;
+			return 16;
 		}
 
 		private static int lastCount = -1;
@@ -300,15 +300,21 @@ public final class Widgets {
 			graphics.pose().scale(1.0F + pulse * pulse * 0.18F);
 			graphics.pose().translate(-cx, -cy);
 			boolean low = count <= config.totemWarnAt;
-			int surface = dropped ? Ui.mix(Ui.glass(), 0xF0A0242C, pulse) : Ui.glass();
+			// a small dark pill above the hotbar: totem, then how many are left
+			int base = 0xD810121A;
+			int surface = dropped ? Ui.mix(base, 0xF0A0242C, pulse) : base;
 			if (low && count > 0 && animated()) {
 				float blink = Mth.sin(now / 160.0F) * 0.5F + 0.5F;
-				surface = Ui.mix(surface, 0xA0A0242C, blink * 0.5F);
+				surface = Ui.mix(surface, 0xE0A0242C, blink * 0.5F);
 			}
-			Ui.chip(graphics, x, y, w, h, h / 2.0F, surface);
-			graphics.renderItem(TOTEM, x + 6, y + 2);
+			Ui.round(graphics, x, y, w, h, h / 2.0F, surface);
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(x + 5, y + 2);
+			graphics.pose().scale(0.75F, 0.75F);
+			graphics.renderItem(TOTEM, 0, 0);
+			graphics.pose().popMatrix();
 			int color = count == 0 ? Ui.BAD : low ? Ui.WARN : Ui.TEXT;
-			Ui.text(graphics, Ui.bold(Integer.toString(count)), x + 6 + 16 + 5, textY(y, h), color);
+			Ui.text(graphics, Ui.bold(Integer.toString(count)), x + 5 + 12 + 4, textY(y, h), color);
 			graphics.pose().popMatrix();
 		}
 

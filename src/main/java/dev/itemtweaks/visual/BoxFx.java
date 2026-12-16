@@ -64,6 +64,11 @@ final class BoxFx {
 		}
 	}
 
+	/** One glowing line from a to b (camera-relative) in the look's top color. */
+	static void line(VertexConsumer buffer, PoseStack.Pose pose, Vector3f a, Vector3f b, Look look) {
+		edge(buffer, pose, a, b, look.top(), look.top(), look);
+	}
+
 	private static void edge(VertexConsumer buffer, PoseStack.Pose pose, Vector3f a, Vector3f b, int ca, int cb, Look look) {
 		Vector3f dir = new Vector3f(b).sub(a);
 		Vector3f sa = side(dir, a);

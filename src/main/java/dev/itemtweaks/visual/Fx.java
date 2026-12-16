@@ -21,9 +21,11 @@ import dev.itemtweaks.config.ClientConfig;
 
 /** Hit, kill and mace effects: an expanding ring in the world plus a short burst of particles. */
 public final class Fx {
-	public static final String[] HITS = {"Off", "Ring", "Spark", "Shockwave", "Bloom", "Soul"};
-	/** Kill effects are particle-free on purpose: a glass bubble with a ground ripple, or just the glass rings. */
-	public static final String[] KILLS = {"Off", "Liquid glass", "Glass rings"};
+	public static final String[] HITS = {"Off", "Ring", "Spark", "Shockwave", "Bloom", "Soul", "Slash"};
+	private static final int SLASH = 6;
+	/** A glass bubble with a ground ripple, just the glass rings, or the body breaking apart. */
+	public static final String[] KILLS = {"Off", "Liquid glass", "Glass rings", "Shatter"};
+	private static final int SHATTER = 3;
 	public static final String[] MACES = {"Off", "Smash", "Crack", "Gold slam"};
 	private static final long LIFE = 700L;
 	private static final List<Burst> bursts = new ArrayList<>();
@@ -58,7 +60,7 @@ public final class Fx {
 			var entity = minecraft.level.getEntity(pendingKill);
 			if (!(entity instanceof LivingEntity living) || !living.isAlive()) {
 				if (entity instanceof LivingEntity living) {
-					playKill(living.position().add(0.0, living.getBbHeight() * 0.5, 0.0), (float) living.getY());
+					playKill(living.position().add(0.0, living.getBbHeight() * 0.5, 0.0), (float) living.getY(), living, true);
 				}
 				pendingKill = -1;
 			}
@@ -69,13 +71,16 @@ public final class Fx {
 		}
 	}
 
-	public static void playKill(Vec3 at, float groundY) {
+	/** victim may be null; hide takes the real body away while it shatters (not in previews). */
+	public static void playKill(Vec3 at, float groundY, LivingEntity victim, boolean hide) {
 		ClientConfig config = ClientConfig.get();
 		int style = killStyle();
 		if (style <= 0) {
 			return;
 		}
-		if (style == 1) {
+		if (style == SHATTER) {
+			ShatterFx.burst(victim, new Vec3(at.x, groundY, at.z), hide);
+		} else if (style == 1) {
 			KillFx.burst(at, groundY);
 		} else {
 			burst(at, style, config.effectColor, Kind.KILL);
@@ -101,13 +106,17 @@ public final class Fx {
 			style = 1;
 		}
 		if (kind == Kind.KILL) {
-			playKill(at, (float) at.y - 0.9F);
+			playKill(at, (float) at.y - 0.9F, minecraft.player, false); // shatter borrows your own body for the preview
 			return;
 		}
 		burst(at, style, kind == Kind.MACE ? 0xFFD45A : config.effectColor, kind);
 	}
 
 	private static void burst(Vec3 at, int style, int color, Kind kind) {
+		if (kind == Kind.HIT && style == SLASH) {
+			SlashFx.play(at, color);
+			return;
+		}
 		Burst burst = new Burst(at, style, color & 0xFFFFFF, System.currentTimeMillis(), kind);
 		bursts.add(burst);
 		if (bursts.size() > 24) {
